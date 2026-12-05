@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko" class="is-booting">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WHO AM D</title>
+  <link rel="icon" href="data:," />
+  <script>
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    window.scrollTo(0, 0);
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap" rel="stylesheet" />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+  />
+
+  <link rel="stylesheet" href="css/style.css?v=scrollSnap1" />
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- 로딩: 동공 뚱~띠용 리듬 (DRAG_WAIT 공용) -->
+  <div class="boot-loader" id="bootLoader" aria-hidden="true">
+    <div class="boot-loader__eyes">
+      <span class="boot-loader__pupil" data-boot-pupil="L"></span>
+      <span class="boot-loader__pupil" data-boot-pupil="R"></span>
+    </div>
+  </div>
+
+  <!-- 배경은 WebGL 캔버스 평면 (page-bg는 canvas-unify 시 숨김, 측정·폴백용 유지) -->
+  <div class="page-bg" aria-hidden="true">
+    <img src="assets/background.png" alt="" data-name="background" />
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="title-pad" id="titlePad" aria-hidden="true"></div>
+
+    <div class="scene-clip">
+      <div class="scene" id="scene">
+        <!-- WHO AM D: WebGL 텍스처 평면 (HTML은 숨김·측정용) -->
+        <h1 class="title" data-name="title">WHO AM D</h1>
+
+        <!-- EYE DARE YOU: 캔버스 위 HTML 유지 -->
+        <p class="subtitle" data-name="subtitle">EYE DARE YOU</p>
+
+        <!-- WebGL: 배경 · WHO AM D · 오브젝트 · 동공 · 유리 -->
+        <canvas id="world3d" class="world3d" aria-hidden="true"></canvas>
+
+        <!-- DRAG & INSERT: 캔버스 위 HTML 유지 (드래그 기능은 문구만) -->
+        <span
+          class="insert-label"
+          data-name="insertLabel"
+          data-text="DRAG & INSERT"
+        ></span>
+        <img
+          class="insert-triangle"
+          data-name="insertTriangle"
+          src="assets/insert.png"
+          alt=""
+        />
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=scrollSnap1"></script>
+</body>
+</html>

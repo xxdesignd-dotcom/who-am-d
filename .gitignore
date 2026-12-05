@@ -1,0 +1,53 @@
+# Deploy whitelist: ignore everything, then re-include site files only.
+/*
+!/.gitignore
+!/.nojekyll
+!/CNAME
+!/index.html
+!/css/
+!/css/**
+!/js/
+!/js/**
+!/assets/
+!/assets/**
+
+# Keep excluded work files on disk; do not track.
+.DS_Store
+**/.DS_Store
+
+# JS backups
+js/*.bak*
+js/*.v1bak.js
+js/chuchuBelly.v1bak.js
+
+# Verify / work dirs under assets
+assets/models/_chuchu_belly_work/
+assets/models/_coffee_fix_work/
+assets/models/_coffee_tex_edit/
+assets/models/원본/
+assets/models/coffee.glb.bak*
+assets/fonts/
+
+# Unused / oversized / superseded models (kept on disk)
+assets/models/-cover().glb
+assets/models/chuchumove.glb
+assets/models/chuchu.glb
+assets/models/chuchu-belly.glb
+assets/models/chuchu-belly-rig.glb
+assets/models/chuchu-belly-rig-opt.glb
+assets/models/chuchu-belly-rig-tail.glb
+assets/models/chuchu-belly-rig-tail2.glb
+assets/models/chuchu-belly-rig-tail3.glb
+assets/models/chuchu-belly-rig-tail4.glb
+assets/models/chuchu-belly-rig-v2.glb
+assets/models/chuchu-belly-rig-v2b.glb
+assets/models/chuchu-belly-rig-v2c.glb
+assets/models/chuchu-belly-pose-stretch.glb
+assets/models/chuchu-belly-closed-basecolor.jpg
+assets/models/chuchu-belly-closed-mask.png
+assets/models/Golden.glb
+assets/models/glass-eyes.glb
+assets/models/glass-eyes-thick.glb
+
+# Unused asset variants
+assets/glass-eyes-ring-mask.png
