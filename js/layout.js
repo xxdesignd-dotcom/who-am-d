@@ -2568,6 +2568,36 @@ export const CHUCHU_BELLY = {
   furMapSize: 256,
   debug: false,
   z: 4200,
+  /**
+   * 츄츄 배 장면에서만 — 기본 커서 대신 손(hand) 3D를 커서로.
+   * 판정은 포인터 좌표 그대로. 여기 값은 보이는 손만.
+   * 터치·reduced motion이면 꺼짐.
+   */
+  handCursor: {
+    enabled: true,
+    /** 장면 손(uniformScale) 대비 */
+    scale: 0.48,
+    /** 검지 끝 미세 보정(보드 px). +x 오른쪽, +y 아래 */
+    tipOffset: [0, 0],
+    /** 포인터 추종 지연(초). 짧을수록 바로 붙음 */
+    followLag: 0.02,
+    /** 이동 방향 기울기 최대(도) */
+    tiltMax: 8,
+    /** 이 속도(보드 px/초)에서 기울기가 최대 */
+    tiltVel: 1400,
+    tiltLag: 0.07,
+    /** 문지르는 동안 검지 축으로 눌리는 정도(0–1) */
+    pressSquish: 0.065,
+    /** 문지르는 동안 까딱(도) */
+    pressFlick: 4.5,
+    /** 가만히 있을 때 둥실(보드 px, 주기 초) */
+    idleAmp: 4.5,
+    idlePeriod: 2.8,
+    /** 츄츄(4200)·라벨(3800)보다 앞. 카메라 z=5000 */
+    z: 4900,
+    /** 등장 시 아래에서 붙는 거리(보드 px). 탄성은 츄츄 appear와 같음 */
+    risePx: 128,
+  },
 };
 
 /**
@@ -2631,6 +2661,19 @@ export const NATORI_MUSIC = {
     /** 일시정지 후 원자세 복귀(초) */
     stopDur: 0.4,
   },
+};
+
+/**
+ * 손(hand)만 — 유리에 넣어 INSERT 연출이 끝난 직후 새 탭.
+ * 다른 오브젝트에는 적용하지 않음.
+ * openAfter: "insertEnd" = 눈 출렁·띠용이 끝나고 respawn 대기 들어가기 직전.
+ */
+export const HAND_LINK = {
+  enabled: true,
+  url: "https://designd.me",
+  openAfter: "insertEnd",
+  /** 팝업이 막혔을 때 "designd.me 열기"가 남아 있는 시간(초) */
+  fallbackSec: 3.2,
 };
 
 /**

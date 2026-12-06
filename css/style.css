@@ -260,6 +260,38 @@ html.water-exit-cursor #scene * {
   cursor: pointer !important;
 }
 
+/* 츄츄 배 장면 — 손 커서가 보일 때만 기본 커서 숨김 */
+html.chuchu-hand-cursor,
+html.chuchu-hand-cursor body,
+html.chuchu-hand-cursor #scene,
+html.chuchu-hand-cursor #scene * {
+  cursor: none !important;
+}
+
+/* 손 INSERT 팝업이 막혔을 때. DRAG & INSERT와 같은 서체, 잠깐만 */
+.hand-link-fallback {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 40;
+  transform: translateX(-50%);
+  font-family: "Headline Gothic ATF", "Arial Narrow", Impact, sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: #111;
+  text-decoration: none;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s linear;
+}
+.hand-link-fallback.is-on {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+}
+
 /* 단일 캔버스 모드: HTML 배경·WHO AM D 숨김 (WebGL로 이전) */
 html.canvas-unify .page-bg {
   display: none !important;
