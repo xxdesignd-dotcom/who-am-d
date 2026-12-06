@@ -35,18 +35,18 @@ import {
   INSERT_BADGE,
   SCROLL,
   loadReport,
-} from "./layout.js?v=handMirror1";
+} from "./layout.js?v=handReach1";
 import {
   ALIGN_PRESERVED_OBJECTS,
   ALIGN_PRESERVED_EYES,
   PNG_GUIDE_SLOTS,
 } from "./alignPreserved.js?v=alignTune7e";
-import { createWaterFx } from "./waterFx.js?v=handMirror1";
-import { createNatoriHearts } from "./natoriHearts.js?v=handMirror1";
-import { createChuchuBelly } from "./chuchuBelly.js?v=handMirror1";
-import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=handMirror1";
-import { createBellyLabels } from "./bellyLabels.js?v=handMirror1";
-import { createInsertBadge } from "./insertBadge.js?v=handMirror1";
+import { createWaterFx } from "./waterFx.js?v=handReach1";
+import { createNatoriHearts } from "./natoriHearts.js?v=handReach1";
+import { createChuchuBelly } from "./chuchuBelly.js?v=handReach1";
+import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=handReach1";
+import { createBellyLabels } from "./bellyLabels.js?v=handReach1";
+import { createInsertBadge } from "./insertBadge.js?v=handReach1";
 import {
   sampleDragWaitCycle,
   getDragWaitCycleDuration,
@@ -54,7 +54,7 @@ import {
   createDragWaitCyclePlan,
   stepSpring,
   springSettled,
-} from "./dragWaitHop.js?v=handMirror1";
+} from "./dragWaitHop.js?v=handReach1";
 
 const DEG = Math.PI / 180;
 const PNG_ALPHA_TEST = 0.08;

@@ -145,18 +145,16 @@ function measureHandAxes(root) {
   return { tip: pad, finger, palm };
 }
 
-/** 손바닥은 아래·약간 화면 안쪽, 검지는 fingerDir 으로 수평에서 tiltDeg 만큼 숙임. */
-const PALM_INTO_DEG = 28;
-
+/** 검지는 fingerClockDeg(0=3시, 60=1시). 손바닥은 palmFacing "screen" 이면 카메라 반대. */
 function aimFromCfg(c, fingerOut, palmOut) {
-  const dir = String(c.fingerDir || "left").toLowerCase();
-  const tilt = (Number.isFinite(Number(c.tiltDeg)) ? Number(c.tiltDeg) : 12) * DEG;
-  const side = dir === "right" ? 1 : -1;
-  fingerOut.set(side * Math.cos(tilt), -Math.sin(tilt), 0);
-  if (fingerOut.lengthSq() < 1e-8) fingerOut.set(side, 0, 0);
+  const clock = Number.isFinite(Number(c.fingerClockDeg)) ? Number(c.fingerClockDeg) : 60;
+  const a = clock * DEG;
+  fingerOut.set(Math.cos(a), Math.sin(a), 0);
+  if (fingerOut.lengthSq() < 1e-8) fingerOut.set(1, 0, 0);
   fingerOut.normalize();
-  const into = PALM_INTO_DEG * DEG;
-  palmOut.set(0, -Math.cos(into), -Math.sin(into));
+  const facing = String(c.palmFacing || "screen").toLowerCase();
+  // +z = 카메라. screen = 손바닥이 화면 안쪽.
+  palmOut.set(0, 0, facing === "camera" ? 1 : -1);
 }
 
 /** R * finger = fingerTo, R * dorsal = dorsalTo. 두 축으로 만든 회전. */
@@ -311,7 +309,7 @@ export function createChuchuHandCursor(api) {
     // 검지 끝(원점)을 축으로 화면 좌우만 뒤집는다. 음수 스케일은 렌더러가 winding 을 보정한다.
     mirror = new THREE.Group();
     mirror.name = "handCursorMirror";
-    mirror.scale.x = c.mirrorX === false ? 1 : -1;
+    mirror.scale.x = c.mirrorX === true ? -1 : 1;
     mirror.add(pose);
 
     tilt = new THREE.Group();
@@ -488,7 +486,7 @@ export function createChuchuHandCursor(api) {
     const tiltVel = Math.max(1, Number(c.tiltVel) || 1400);
     aimFromCfg(c, _fingerTarget, _palmTarget);
     quatAlign(_yAxis, _zAxis, _fingerTarget, _palmTarget, pose.quaternion);
-    if (mirror) mirror.scale.x = c.mirrorX === false ? 1 : -1;
+    if (mirror) mirror.scale.x = c.mirrorX === true ? -1 : 1;
     const targetTiltZ = clamp(-vxb / tiltVel, -1, 1) * tiltMax;
     const targetTiltX = clamp(vyb / tiltVel, -1, 1) * tiltMax;
     const tk = expk(dt, Number(c.tiltLag) || 0.07);

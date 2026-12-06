@@ -2578,15 +2578,14 @@ export const CHUCHU_BELLY = {
   handCursor: {
     enabled: true,
     /**
-     * 검지가 뻗는 화면 방향. left = 9시, right = 3시.
-     * 손바닥 법선은 화면 아래·약간 안쪽. 회전은 그 두 축의 quaternion.
-     * mirrorX 가 켜지면 이 자세를 화면 세로축으로 뒤집는다.
+     * 검지 방향. 0 = 화면 오른쪽(3시), 반시계로 위. 60 = 1시.
+     * 손 몸통은 그 반대(7시)로 이어진다. 회전은 검지 축·손바닥 법선의 quaternion.
      */
-    fingerDir: "left",
-    /** 화면 세로축 거울. 검지는 오른쪽, 손 몸통은 손끝 왼쪽. 손바닥은 아래 그대로 */
-    mirrorX: true,
-    /** 수평에서 검지 끝을 아래로 숙이는 각(도) */
-    tiltDeg: 12,
+    fingerClockDeg: 60,
+    /** "screen" = 손바닥이 화면 안쪽(카메라 반대), 손등이 카메라 쪽 */
+    palmFacing: "screen",
+    /** 화면 세로축 거울. 이 구도는 반전 없이 왼쪽 아래에서 들어온다 */
+    mirrorX: false,
     /** 장면 손(uniformScale) 대비. 츄츄 몸통에 얹히는 크기 */
     scale: 1,
     /** 검지 끝 미세 보정(보드 px). 회전은 끝 기준이라 기본 0. +x 오른쪽, +y 아래 */
