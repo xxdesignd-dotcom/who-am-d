@@ -189,6 +189,7 @@ export function createChuchuHandCursor(api) {
   let pop = null;
   let tilt = null;
   let pose = null;
+  let mirror = null;
   let finger = null;
   let visual = null;
   let alignQuat = new THREE.Quaternion();
@@ -307,9 +308,15 @@ export function createChuchuHandCursor(api) {
     pose.rotation.order = "XYZ";
     pose.add(finger);
 
+    // 검지 끝(원점)을 축으로 화면 좌우만 뒤집는다. 음수 스케일은 렌더러가 winding 을 보정한다.
+    mirror = new THREE.Group();
+    mirror.name = "handCursorMirror";
+    mirror.scale.x = c.mirrorX === false ? 1 : -1;
+    mirror.add(pose);
+
     tilt = new THREE.Group();
     tilt.name = "handCursorTilt";
-    tilt.add(pose);
+    tilt.add(mirror);
 
     pop = new THREE.Group();
     pop.name = "handCursorPop";
@@ -481,6 +488,7 @@ export function createChuchuHandCursor(api) {
     const tiltVel = Math.max(1, Number(c.tiltVel) || 1400);
     aimFromCfg(c, _fingerTarget, _palmTarget);
     quatAlign(_yAxis, _zAxis, _fingerTarget, _palmTarget, pose.quaternion);
+    if (mirror) mirror.scale.x = c.mirrorX === false ? 1 : -1;
     const targetTiltZ = clamp(-vxb / tiltVel, -1, 1) * tiltMax;
     const targetTiltX = clamp(vyb / tiltVel, -1, 1) * tiltMax;
     const tk = expk(dt, Number(c.tiltLag) || 0.07);
