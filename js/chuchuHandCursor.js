@@ -75,6 +75,7 @@ export function createChuchuHandCursor(api) {
   let root = null;
   let pop = null;
   let tilt = null;
+  let pose = null;
   let finger = null;
   let visual = null;
   let alignQuat = new THREE.Quaternion();
@@ -157,13 +158,13 @@ export function createChuchuHandCursor(api) {
       const ry = ((manual.rotY || 0) * Math.PI) / 180;
       const rz = -(((manual.rotate || 0) + (manual.rotZ || 0)) * Math.PI) / 180;
       visual.rotation.set(rx, ry, rz);
-      const s = manual.uniformScale * (Number(c.scale) > 0 ? Number(c.scale) : 0.48);
+      const s = manual.uniformScale * (Number(c.scale) > 0 ? Number(c.scale) : 1);
       const flat = manual.flattenZ ?? 1;
       visual.scale.set(s, s, s * flat);
     } else {
       visual.rotation.copy(src.rotation);
       visual.scale.copy(src.scale);
-      const s = Number(c.scale) > 0 ? Number(c.scale) : 0.48;
+      const s = Number(c.scale) > 0 ? Number(c.scale) : 1;
       visual.scale.multiplyScalar(s);
     }
     visual.traverse((o) => {
@@ -196,9 +197,15 @@ export function createChuchuHandCursor(api) {
     finger.quaternion.copy(alignQuat);
     finger.add(visual);
 
+    // 검지 끝이 원점. rotDeg는 이 축으로만 돌아 끝은 포인터에 남는다.
+    pose = new THREE.Group();
+    pose.name = "handCursorPose";
+    pose.rotation.order = "XYZ";
+    pose.add(finger);
+
     tilt = new THREE.Group();
     tilt.name = "handCursorTilt";
-    tilt.add(finger);
+    tilt.add(pose);
 
     pop = new THREE.Group();
     pop.name = "handCursorPop";
@@ -364,8 +371,16 @@ export function createChuchuHandCursor(api) {
     const vxb = vx * boardPerCss;
     const vyb = vy * boardPerCss;
     const speedBoard = Math.hypot(vxb, vyb);
-    const tiltMax = (Number(c.tiltMax) || 0) * DEG;
+    const followTilt = Number(c.followTilt);
+    const tiltMax =
+      (Number.isFinite(followTilt) ? followTilt : Number(c.tiltMax) || 0) * DEG;
     const tiltVel = Math.max(1, Number(c.tiltVel) || 1400);
+    const rd = c.rotDeg || {};
+    pose.rotation.set(
+      ((Number(rd.x) || 0) * Math.PI) / 180,
+      ((Number(rd.y) || 0) * Math.PI) / 180,
+      ((Number(rd.z) || 0) * Math.PI) / 180
+    );
     const targetTiltZ = clamp(-vxb / tiltVel, -1, 1) * tiltMax;
     const targetTiltX = clamp(vyb / tiltVel, -1, 1) * tiltMax;
     const tk = expk(dt, Number(c.tiltLag) || 0.07);
