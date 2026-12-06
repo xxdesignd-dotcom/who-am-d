@@ -2584,6 +2584,13 @@ export const CHUCHU_BELLY = {
     fingerClockDeg: 60,
     /** "screen" = 손바닥이 화면 안쪽(카메라 반대), 손등이 카메라 쪽 */
     palmFacing: "screen",
+    /**
+     * 검지 축 롤(도). 양수면 검지 왼쪽으로 솟은 엄지가 화면 안쪽·몸통 쪽으로 붙는다.
+     * 피벗은 검지 끝.
+     */
+    rollDeg: 50,
+    /** 손목을 화면 안쪽으로 기울이는 각(도). 몸통이 7시 쪽으로 짧게 모인다 */
+    pitchDeg: 36,
     /** 화면 세로축 거울. 이 구도는 반전 없이 왼쪽 아래에서 들어온다 */
     mirrorX: false,
     /** 장면 손(uniformScale) 대비. 츄츄 몸통에 얹히는 크기 */

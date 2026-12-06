@@ -4,13 +4,13 @@
  */
 
 import * as THREE from "three";
-import { WATER } from "./layout.js?v=handReach3";
-import { createWaterBooks } from "./waterBooks.js?v=handReach3";
-import { createWaterFish } from "./waterFish.js?v=handReach3";
+import { WATER } from "./layout.js?v=handArrow1";
+import { createWaterBooks } from "./waterBooks.js?v=handArrow1";
+import { createWaterFish } from "./waterFish.js?v=handArrow1";
 import {
   paintHtmlLabels as paintHtmlLabelsShared,
   stampTextureSize,
-} from "./htmlLabelPaint.js?v=handReach3";
+} from "./htmlLabelPaint.js?v=handArrow1";
 
 const VERT = /* glsl */ `
 varying vec2 vUv;

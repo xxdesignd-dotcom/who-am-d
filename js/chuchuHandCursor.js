@@ -217,6 +217,8 @@ export function createChuchuHandCursor(api) {
   let listening = false;
 
   const _flick = new THREE.Quaternion();
+  const _roll = new THREE.Quaternion();
+  const _pitch = new THREE.Quaternion();
   const _axisX = new THREE.Vector3(1, 0, 0);
   const _yAxis = new THREE.Vector3(0, 1, 0);
   const _zAxis = new THREE.Vector3(0, 0, 1);
@@ -486,6 +488,12 @@ export function createChuchuHandCursor(api) {
     const tiltVel = Math.max(1, Number(c.tiltVel) || 1400);
     aimFromCfg(c, _fingerTarget, _palmTarget);
     quatAlign(_yAxis, _zAxis, _fingerTarget, _palmTarget, pose.quaternion);
+    // 검지(로컬 Y)로 굴려 엄지를 몸통 쪽으로. pitch>0 은 손목을 화면 안쪽으로.
+    const roll = (Number.isFinite(Number(c.rollDeg)) ? Number(c.rollDeg) : 0) * DEG;
+    const pitch = (Number.isFinite(Number(c.pitchDeg)) ? Number(c.pitchDeg) : 0) * DEG;
+    _roll.setFromAxisAngle(_yAxis, roll);
+    _pitch.setFromAxisAngle(_axisX, -pitch);
+    pose.quaternion.multiply(_pitch).multiply(_roll);
     if (mirror) mirror.scale.x = c.mirrorX === true ? -1 : 1;
     const targetTiltZ = clamp(-vxb / tiltVel, -1, 1) * tiltMax;
     const targetTiltX = clamp(vyb / tiltVel, -1, 1) * tiltMax;
