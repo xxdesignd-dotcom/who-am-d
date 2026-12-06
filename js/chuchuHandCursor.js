@@ -46,7 +46,7 @@ const _qVis = new THREE.Quaternion();
 /**
  * 메시에서 검지 방향과 손바닥 법선을 구한다.
  * 검지 = 끝 캡 중심 − 그 아래 축.
- * 손바닥 = 메시 -Z. +Z 를 아래로 두면 안쪽과 빈틈이 카메라를 본다.
+ * 손바닥 = 메시 +Z. -Z 를 아래로 두면 말린 손가락이 손 위로 올라온다.
  * 반환 tip 은 그 법선 쪽 손가락 배 끝.
  */
 function measureHandAxes(root) {
@@ -99,8 +99,8 @@ function measureHandAxes(root) {
   if (finger.lengthSq() < 1e-8) return null;
   finger.normalize();
 
-  // 안쪽이 보이는 면은 메시 -Z. 검지에 수직인 손바닥 법선.
-  const palm = new THREE.Vector3(0, 0, -1);
+  // 말린 손가락이 있는 안쪽은 메시 +Z. 부호를 뒤집으면 검지 축으로 180° 돈다.
+  const palm = new THREE.Vector3(0, 0, 1);
   palm.addScaledVector(finger, -palm.dot(finger)).normalize();
   if (palm.lengthSq() < 1e-8) return null;
 
