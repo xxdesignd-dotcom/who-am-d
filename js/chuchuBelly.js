@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handOpen1";
+import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handBack1";
 
 const DEG = Math.PI / 180;
 
@@ -2319,8 +2319,21 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     return false;
   }
 
+  function onExitKey(e) {
+    if (!active) return;
+    const keys = cfg().exitKeys || ["Escape"];
+    if (!keys.includes(e.key) && !keys.includes(e.code)) return;
+    const tag = (e.target?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || e.target?.isContentEditable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (phase === "appear" || phase === "live") beginExit();
+  }
+  window.addEventListener("keydown", onExitKey, true);
+
   function destroy() {
     bindPointer(false);
+    window.removeEventListener("keydown", onExitKey, true);
     if (wrap?.parent) wrap.parent.remove(wrap);
     active = false;
   }

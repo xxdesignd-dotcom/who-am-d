@@ -32,41 +32,109 @@ function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+const _f = new THREE.Vector3();
+const _d = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _ft = new THREE.Vector3();
+const _dt = new THREE.Vector3();
+const _st = new THREE.Vector3();
+const _src = new THREE.Matrix4();
+const _tgt = new THREE.Matrix4();
+const _qMesh = new THREE.Quaternion();
+const _qVis = new THREE.Quaternion();
+
 /**
- * 메시 로컬 +Y 꼭짓점(검지 끝)의 월드 좌표.
- * 끝 캡은 max Y 근처를 평균.
+ * 메시에서 검지 방향과 손등 법선을 구한다.
+ * 검지 = 끝 캡 중심 − 그 아래 축. 손등 = 말린 손가락 반대편의 손톱 법선.
  */
-function measureFingerTipWorld(root) {
-  root.updateMatrixWorld(true);
-  let maxY = -Infinity;
-  const meshes = [];
+function measureHandAxes(root) {
+  let mesh = null;
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (mesh || !o.isMesh) return;
     const pos = o.geometry?.attributes?.position;
-    if (!pos || pos.count < 1) return;
-    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-    const y = o.geometry.boundingBox?.max?.y;
-    if (Number.isFinite(y) && y > maxY) maxY = y;
-    meshes.push(o);
+    const nrm = o.geometry?.attributes?.normal;
+    if (pos && nrm && pos.count > 10) mesh = o;
   });
-  if (!Number.isFinite(maxY) || !meshes.length) return null;
-  const eps = 0.01;
-  const acc = new THREE.Vector3();
-  let n = 0;
-  const v = new THREE.Vector3();
-  for (const o of meshes) {
-    const pos = o.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) < maxY - eps) continue;
-      v.fromBufferAttribute(pos, i);
-      o.localToWorld(v);
-      acc.add(v);
-      n++;
+  if (!mesh) return null;
+  const pos = mesh.geometry.attributes.position;
+  const n = pos.count;
+  let maxY = -Infinity;
+  let minY = Infinity;
+  for (let i = 0; i < n; i++) {
+    const y = pos.getY(i);
+    if (y > maxY) maxY = y;
+    if (y < minY) minY = y;
+  }
+  const span = maxY - minY;
+  if (!(span > 1e-4)) return null;
+  const tipCut = maxY - span * 0.012;
+  const sLo = maxY - span * 0.2;
+  const sHi = maxY - span * 0.07;
+  const tip = new THREE.Vector3();
+  const shaft = new THREE.Vector3();
+  let tn = 0;
+  let sn = 0;
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    if (y >= tipCut) {
+      tip.x += x;
+      tip.y += y;
+      tip.z += z;
+      tn++;
+    } else if (y >= sLo && y <= sHi) {
+      shaft.x += x;
+      shaft.y += y;
+      shaft.z += z;
+      sn++;
     }
   }
-  if (!n) return null;
-  acc.multiplyScalar(1 / n);
-  return acc;
+  if (!tn || !sn) return null;
+  tip.multiplyScalar(1 / tn);
+  shaft.multiplyScalar(1 / sn);
+  const finger = tip.clone().sub(shaft);
+  if (finger.lengthSq() < 1e-8) return null;
+  finger.normalize();
+
+  // 직교 뷰에서 너클이 보이는 면은 메시 +Z. 검지에 수직이 되도록 기울인다.
+  const dorsal = new THREE.Vector3(0, 0, 1);
+  dorsal.addScaledVector(finger, -dorsal.dot(finger)).normalize();
+  if (dorsal.lengthSq() < 1e-8) return null;
+
+  mesh.updateWorldMatrix(true, false);
+  root.updateWorldMatrix(true, false);
+  mesh.getWorldQuaternion(_qMesh);
+  root.getWorldQuaternion(_qVis).invert();
+  _qMesh.premultiply(_qVis);
+  finger.applyQuaternion(_qMesh);
+  dorsal.applyQuaternion(_qMesh);
+  mesh.localToWorld(tip);
+  root.worldToLocal(tip);
+  return { tip, finger, dorsal };
+}
+
+/** R * finger = fingerTo, R * dorsal = dorsalTo. 두 축으로 만든 회전. */
+function quatAlign(finger, dorsal, fingerTo, dorsalTo, outQ) {
+  _f.copy(finger).normalize();
+  _d.copy(dorsal);
+  _d.addScaledVector(_f, -_d.dot(_f));
+  if (_d.lengthSq() < 1e-8 || _f.lengthSq() < 1e-8) return false;
+  _d.normalize();
+  _s.crossVectors(_d, _f).normalize();
+  _src.makeBasis(_f, _s, _d);
+
+  _ft.copy(fingerTo).normalize();
+  _dt.copy(dorsalTo);
+  _dt.addScaledVector(_ft, -_dt.dot(_ft));
+  if (_dt.lengthSq() < 1e-8 || _ft.lengthSq() < 1e-8) return false;
+  _dt.normalize();
+  _st.crossVectors(_dt, _ft).normalize();
+  _tgt.makeBasis(_ft, _st, _dt);
+  _src.transpose();
+  _tgt.multiply(_src);
+  outQ.setFromRotationMatrix(_tgt);
+  return true;
 }
 
 export function createChuchuHandCursor(api) {
@@ -79,7 +147,6 @@ export function createChuchuHandCursor(api) {
   let finger = null;
   let visual = null;
   let alignQuat = new THREE.Quaternion();
-  let visualQuat = new THREE.Quaternion();
   let tipLocal = new THREE.Vector3();
   let baseScale = new THREE.Vector3(1, 1, 1);
   let built = false;
@@ -108,8 +175,9 @@ export function createChuchuHandCursor(api) {
   const _flick = new THREE.Quaternion();
   const _axisX = new THREE.Vector3(1, 0, 0);
   const _yAxis = new THREE.Vector3(0, 1, 0);
-  const _finger = new THREE.Vector3();
-  const _scaled = new THREE.Vector3();
+  const _zAxis = new THREE.Vector3(0, 0, 1);
+  const _fingerTarget = new THREE.Vector3(0, -1, 0);
+  const _dorsalTarget = new THREE.Vector3(0, 0, 1);
   const _world = new THREE.Vector3();
   const _ndc = new THREE.Vector3();
 
@@ -152,21 +220,27 @@ export function createChuchuHandCursor(api) {
     visual = src.clone(true);
     visual.name = "handCursorModel";
     visual.position.set(0, 0, 0);
-    visual.rotation.order = "XYZ";
-    if (manual && Number.isFinite(manual.uniformScale)) {
-      const rx = ((manual.rotX || 0) * Math.PI) / 180;
-      const ry = ((manual.rotY || 0) * Math.PI) / 180;
-      const rz = -(((manual.rotate || 0) + (manual.rotZ || 0)) * Math.PI) / 180;
-      visual.rotation.set(rx, ry, rz);
-      const s = manual.uniformScale * (Number(c.scale) > 0 ? Number(c.scale) : 1);
-      const flat = manual.flattenZ ?? 1;
-      visual.scale.set(s, s, s * flat);
-    } else {
-      visual.rotation.copy(src.rotation);
-      visual.scale.copy(src.scale);
-      const s = Number(c.scale) > 0 ? Number(c.scale) : 1;
-      visual.scale.multiplyScalar(s);
+    visual.rotation.set(0, 0, 0);
+    visual.scale.set(1, 1, 1);
+    visual.updateMatrixWorld(true);
+    const axes = measureHandAxes(visual);
+    if (!axes || !quatAlign(axes.finger, axes.dorsal, _yAxis, _zAxis, alignQuat)) {
+      return false;
     }
+    tipLocal.copy(axes.tip);
+    let s = Number(c.scale) > 0 ? Number(c.scale) : 1;
+    let flat = 1;
+    if (manual && Number.isFinite(manual.uniformScale)) {
+      s *= manual.uniformScale;
+      flat = manual.flattenZ ?? 1;
+    } else {
+      s *= src.scale.x || 1;
+    }
+    visual.quaternion.set(0, 0, 0, 1);
+    visual.scale.set(s, s, s * flat);
+    // 검지 끝이 finger 원점. 이후 회전은 이 점을 축으로만 돈다.
+    visual.position.set(-tipLocal.x * s, -tipLocal.y * s, -tipLocal.z * s * flat);
+    baseScale.copy(visual.scale);
     visual.traverse((o) => {
       if (o.name === "hand") o.name = "handCursorModel";
       o.raycast = () => {};
@@ -177,27 +251,12 @@ export function createChuchuHandCursor(api) {
       o.frustumCulled = true;
     });
 
-    visual.updateMatrixWorld(true);
-    const tipWorld = measureFingerTipWorld(visual);
-    if (!tipWorld) return false;
-
-    baseScale.copy(visual.scale);
-    visualQuat.copy(visual.quaternion);
-    visual.worldToLocal(tipLocal.copy(tipWorld));
-
-    _finger.copy(_yAxis).applyQuaternion(visualQuat).normalize();
-    alignQuat.setFromUnitVectors(_yAxis, _finger);
-    visual.quaternion.copy(alignQuat).invert().multiply(visualQuat);
-    // 부모(finger) 로컬에서 검지 끝이 원점
-    _scaled.copy(tipLocal).multiply(baseScale);
-    visual.position.copy(_scaled).applyQuaternion(visual.quaternion).negate();
-
     finger = new THREE.Group();
     finger.name = "handCursorFinger";
     finger.quaternion.copy(alignQuat);
     finger.add(visual);
 
-    // 검지 끝이 원점. rotDeg는 이 축으로만 돌아 끝은 포인터에 남는다.
+    // 검지 끝이 원점. pose quaternion 은 이 축으로만 돈다.
     pose = new THREE.Group();
     pose.name = "handCursorPose";
     pose.rotation.order = "XYZ";
@@ -375,12 +434,13 @@ export function createChuchuHandCursor(api) {
     const tiltMax =
       (Number.isFinite(followTilt) ? followTilt : Number(c.tiltMax) || 0) * DEG;
     const tiltVel = Math.max(1, Number(c.tiltVel) || 1400);
-    const rd = c.rotDeg || {};
-    pose.rotation.set(
-      ((Number(rd.x) || 0) * Math.PI) / 180,
-      ((Number(rd.y) || 0) * Math.PI) / 180,
-      ((Number(rd.z) || 0) * Math.PI) / 180
-    );
+    const aim = c.fingerAim || [0, -1, 0];
+    const dors = c.dorsalAim || [0, 0, 1];
+    _fingerTarget.set(Number(aim[0]) || 0, Number(aim[1]) || 0, Number(aim[2]) || 0);
+    if (_fingerTarget.lengthSq() < 1e-6) _fingerTarget.set(0, -1, 0);
+    _dorsalTarget.set(Number(dors[0]) || 0, Number(dors[1]) || 0, Number(dors[2]) || 0);
+    if (_dorsalTarget.lengthSq() < 1e-6) _dorsalTarget.set(0, 0, 1);
+    quatAlign(_yAxis, _zAxis, _fingerTarget, _dorsalTarget, pose.quaternion);
     const targetTiltZ = clamp(-vxb / tiltVel, -1, 1) * tiltMax;
     const targetTiltX = clamp(vyb / tiltVel, -1, 1) * tiltMax;
     const tk = expk(dt, Number(c.tiltLag) || 0.07);

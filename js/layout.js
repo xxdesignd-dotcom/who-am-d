@@ -2452,6 +2452,8 @@ export const CHUCHU_BELLY = {
   screenMarginPx: 18,
   appearDur: 0.4,
   exitDur: 0.35,
+  /** 배 장면이 켜져 있을 때 기존 퇴장(beginExit)을 부르는 키 */
+  exitKeys: ["Escape"],
   sceneFadeDur: 0.4,
   sceneSinkPx: 28,
   /** DRAG & INSERT·▼ — HTML 숨기고 3D 스탬프(츄츄 뒤) */
@@ -2576,11 +2578,13 @@ export const CHUCHU_BELLY = {
   handCursor: {
     enabled: true,
     /**
-     * 장면 손 자세에 더하는 회전(도). 피벗은 검지 끝.
-     * x 200: 손등을 카메라로, 검지를 아래로 숙이고 끝을 화면 안쪽으로.
-     * z 52: 화면에서 왼쪽을 가리키던 검지를 6~7시로.
+     * 검지가 가리킬 화면 방향. +x 오른쪽, +y 위, +z 카메라.
+     * 회전은 메시 검지 축(+Y)과 손등(+Z)으로 만든 quaternion.
+     * 기본 6시: 손등이 카메라 정면, 검지는 아래. 7시 [-0.5,-0.866,0]도 손등이 보인다.
+     * 화면 안쪽 [0,-0.94,-0.34]은 손바닥 껍질이 뚫려 보여서 쓰지 않는다.
      */
-    rotDeg: { x: 200, y: 0, z: 52 },
+    fingerAim: [0, -1, 0],
+    dorsalAim: [0, 0, 1],
     /** 장면 손(uniformScale) 대비. 츄츄 몸통에 얹히는 크기 */
     scale: 1,
     /** 검지 끝 미세 보정(보드 px). 회전은 끝 기준이라 기본 0. +x 오른쪽, +y 아래 */
