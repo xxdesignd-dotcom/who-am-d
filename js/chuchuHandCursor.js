@@ -145,16 +145,30 @@ function measureHandAxes(root) {
   return { tip: pad, finger, palm };
 }
 
-/** 검지는 fingerClockDeg(0=3시, 60=1시). 손바닥은 palmFacing "screen" 이면 카메라 반대. */
+/** palmFacing "down": 손바닥을 검지 아래(4시)로, 화면 안쪽은 이 각도만큼만. */
+const PALM_DOWN_INTO_DEG = 20;
+
+/** 검지는 fingerClockDeg(0=3시, 반시계 +, 60=1시). */
 function aimFromCfg(c, fingerOut, palmOut) {
   const clock = Number.isFinite(Number(c.fingerClockDeg)) ? Number(c.fingerClockDeg) : 60;
   const a = clock * DEG;
   fingerOut.set(Math.cos(a), Math.sin(a), 0);
   if (fingerOut.lengthSq() < 1e-8) fingerOut.set(1, 0, 0);
   fingerOut.normalize();
-  const facing = String(c.palmFacing || "screen").toLowerCase();
-  // +z = 카메라. screen = 손바닥이 화면 안쪽.
-  palmOut.set(0, 0, facing === "camera" ? 1 : -1);
+  const facing = String(c.palmFacing || "down").toLowerCase();
+  if (facing === "camera") {
+    palmOut.set(0, 0, 1);
+    return;
+  }
+  if (facing === "screen") {
+    palmOut.set(0, 0, -1);
+    return;
+  }
+  // down: 검지에 수직인 화면 아래. 60도면 -30도(4시). +z 는 카메라.
+  const screen = (clock - 90) * DEG;
+  const into = PALM_DOWN_INTO_DEG * DEG;
+  const cInto = Math.cos(into);
+  palmOut.set(Math.cos(screen) * cInto, Math.sin(screen) * cInto, -Math.sin(into));
 }
 
 /** R * finger = fingerTo, R * dorsal = dorsalTo. 두 축으로 만든 회전. */
