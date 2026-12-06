@@ -9,15 +9,15 @@ import {
   HTML_LAYOUT,
   DRAG_WAIT,
   loadReport,
-} from "./layout.js?v=handCursor3";
-import { initScene3d } from "./scene3d.js?v=handCursor3";
-import { initAlignMode } from "./alignMode.js?v=handCursor3";
-import { initNatoriMusic } from "./natoriMusic.js?v=handCursor3";
-import { initWaterFx } from "./waterFx.js?v=handCursor3";
+} from "./layout.js?v=handOpen1";
+import { initScene3d } from "./scene3d.js?v=handOpen1";
+import { initAlignMode } from "./alignMode.js?v=handOpen1";
+import { initNatoriMusic } from "./natoriMusic.js?v=handOpen1";
+import { initWaterFx } from "./waterFx.js?v=handOpen1";
 import {
   sampleDragWaitCycle,
   getDragWaitCycleDuration,
-} from "./dragWaitHop.js?v=handCursor3";
+} from "./dragWaitHop.js?v=handOpen1";
 
 function byName(name) {
   return document.querySelector(`[data-name="${name}"]`);

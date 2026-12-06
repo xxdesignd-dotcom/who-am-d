@@ -35,18 +35,18 @@ import {
   INSERT_BADGE,
   SCROLL,
   loadReport,
-} from "./layout.js?v=handCursor3";
+} from "./layout.js?v=handOpen1";
 import {
   ALIGN_PRESERVED_OBJECTS,
   ALIGN_PRESERVED_EYES,
   PNG_GUIDE_SLOTS,
 } from "./alignPreserved.js?v=alignTune7e";
-import { createWaterFx } from "./waterFx.js?v=handCursor3";
-import { createNatoriHearts } from "./natoriHearts.js?v=handCursor3";
-import { createChuchuBelly } from "./chuchuBelly.js?v=handCursor3";
-import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=handCursor3";
-import { createBellyLabels } from "./bellyLabels.js?v=handCursor3";
-import { createInsertBadge } from "./insertBadge.js?v=handCursor3";
+import { createWaterFx } from "./waterFx.js?v=handOpen1";
+import { createNatoriHearts } from "./natoriHearts.js?v=handOpen1";
+import { createChuchuBelly } from "./chuchuBelly.js?v=handOpen1";
+import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=handOpen1";
+import { createBellyLabels } from "./bellyLabels.js?v=handOpen1";
+import { createInsertBadge } from "./insertBadge.js?v=handOpen1";
 import {
   sampleDragWaitCycle,
   getDragWaitCycleDuration,
@@ -54,7 +54,7 @@ import {
   createDragWaitCyclePlan,
   stepSpring,
   springSettled,
-} from "./dragWaitHop.js?v=handCursor3";
+} from "./dragWaitHop.js?v=handOpen1";
 
 const DEG = Math.PI / 180;
 const PNG_ALPHA_TEST = 0.08;
@@ -127,9 +127,8 @@ let natoriStickerMotion = null;
 let chuchuBelly = null;
 /** 츄츄 배 장면의 손 커서 (손 오브젝트와 별개) */
 let chuchuHandCursor = null;
-/** 손 INSERT → 새 탭. pointerup에서 연 빈 창 */
+/** 손 INSERT → 새 탭. pointerup 시각 기준 타이머 */
 let handLink = null;
-let handLinkInGesture = false;
 let handLinkHideTimer = 0;
 /** 츄츄 장면 HTML 라벨 3D 스탬프 */
 let bellyLabels = null;
@@ -13287,17 +13286,30 @@ function fireInsertComplete(name) {
 }
 
 function handLinkEnabled() {
-  return HAND_LINK?.enabled !== false && (HAND_LINK?.openAfter || "insertEnd") === "insertEnd";
+  return HAND_LINK?.enabled !== false && (HAND_LINK?.openAt || "swallowed") === "swallowed";
 }
 
-function closeHandLinkWin(win) {
-  if (!win) return;
-  try {
-    if (win.closed) return;
-    win.close();
-  } catch (_) {
-    /* 이미 닫혔거나 다른 출처 */
+/**
+ * 손이 화면에서 사라지는 시각(pointerup 기준, 초).
+ * jelly: 낙하(drop) 후 제자리 소멸. swallow/fade: suck이 끝나는 순간.
+ * rAF가 늦어도 이 값과 openMaxDelaySec 중 빠른 쪽에 연다.
+ */
+function handSwallowedDelaySec() {
+  const style = getInsertStyle();
+  const cfg = INSERT || {};
+  let sec;
+  if (style === "jelly") {
+    const drop = Math.max(0.05, cfg.jellyDropDuration ?? 0.18);
+    const vanish = Math.max(0.05, cfg.jellyVanishDuration ?? 0.35);
+    sec = drop + vanish;
+  } else if (style === "swallow") {
+    sec = Math.max(0.08, cfg.swallowDuration ?? 0.55);
+  } else {
+    sec = Math.max(0.08, cfg.suckDuration ?? 0.5);
   }
+  const cap = Number(HAND_LINK?.openMaxDelaySec);
+  const max = Number.isFinite(cap) ? Math.max(0, cap) : 0.9;
+  return Math.min(sec, max);
 }
 
 function dismissHandLinkFallback() {
@@ -13335,63 +13347,85 @@ function showHandLinkFallback(url) {
 function cancelHandLink() {
   const job = handLink;
   handLink = null;
-  if (!job || job.done) return;
-  closeHandLinkWin(job.win);
+  if (!job || job.opened) return;
+  if (job.timer) {
+    clearTimeout(job.timer);
+    job.timer = 0;
+  }
   dismissHandLinkFallback();
 }
 
-/** pointerup에서 INSERT가 확정됐을 때만. win이 null이면 팝업이 막힌 것. */
-function armHandLink(win) {
-  if (handLink && !handLink.done) closeHandLinkWin(handLink.win);
-  dismissHandLinkFallback();
-  handLink = { win: win || null, done: false };
-}
-
-function finishHandLink() {
+function openHandLinkNow() {
   const job = handLink;
-  if (!job || job.done) return;
-  job.done = true;
+  if (!job || job.opened) return;
+  job.opened = true;
+  if (job.timer) {
+    clearTimeout(job.timer);
+    job.timer = 0;
+  }
   handLink = null;
   const url = HAND_LINK?.url || "https://designd.me";
-  const w = job.win;
-  if (w && !w.closed) {
+  let w = null;
+  try {
+    w = window.open(url, "_blank");
+  } catch (_) {
+    w = null;
+  }
+  if (w) {
     try {
       w.opener = null;
     } catch (_) {
-      /* 이미 끊긴 창 */
+      /* 열린 뒤에는 연결만 끊는다 */
     }
-    try {
-      w.location.href = url;
-      return;
-    } catch (_) {
-      /* 이동이 막히면 빈 탭을 닫고 링크 */
-    }
-    closeHandLinkWin(w);
+    dismissHandLinkFallback();
+    return;
   }
   showHandLinkFallback(url);
 }
 
+/** 유리에 들어간 손만. 사라지는 시각(상한 openMaxDelaySec)에 연다. */
+function armHandLink() {
+  if (handLink && !handLink.opened) {
+    if (handLink.timer) clearTimeout(handLink.timer);
+    handLink = null;
+  }
+  dismissHandLinkFallback();
+  const delayMs = handSwallowedDelaySec() * 1000;
+  const job = { timer: 0, opened: false, t0: performance.now(), delayMs };
+  handLink = job;
+  const fire = () => {
+    if (handLink !== job || job.opened) return;
+    const remain = job.delayMs - (performance.now() - job.t0);
+    if (remain > 20) {
+      job.timer = window.setTimeout(fire, remain);
+      return;
+    }
+    job.timer = 0;
+    const ins = objectInsert;
+    if (!ins || ins.name !== "hand") {
+      handLink = null;
+      return;
+    }
+    openHandLinkNow();
+  };
+  job.timer = window.setTimeout(fire, delayMs);
+}
+
+function armHandLinkIfInserted() {
+  const ins = objectInsert;
+  if (!handLinkEnabled() || !ins || ins.name !== "hand") return;
+  if (ins.phase !== "drop" && ins.phase !== "suck") return;
+  if (ins.t > 0) return;
+  armHandLink();
+}
+
 /**
- * 손만. 눈 출렁이 끝나 respawn 대기로 넘어가는 순간(insertEnd).
- * 연출이 그보다 일찍 끊기면 빈 탭은 닫는다.
+ * 눈 출렁이 끝나 respawn 대기로 넘어가는 순간.
+ * 새 탭은 여기서 열지 않는다.
  */
 function notifyInsertShowEnded(ins) {
   if (!ins || ins.showEnded) return;
   ins.showEnded = true;
-  if (ins.name !== "hand" || !handLinkEnabled()) return;
-  finishHandLink();
-}
-
-function settleHandLinkAfterRelease(name, opened, willInsert) {
-  if (name !== "hand" || !willInsert || !handLinkEnabled()) {
-    closeHandLinkWin(opened);
-    return;
-  }
-  if (objectInsert?.name === "hand" && !objectInsert.showEnded) {
-    armHandLink(opened);
-  } else {
-    closeHandLinkWin(opened);
-  }
 }
 
 function onDragBegin(nameOrStar, fn) {
@@ -17221,10 +17255,8 @@ function stepObjectInsert(dt) {
  * progress 0..1 = suck 비율. phaseHint: gulp | bounce | restored
  */
 function seekInsertCapture(name, progress = 0.5, phaseHint = null) {
-  // 진행 중이면 정리. 손 링크가 연출 끝까지 못 가면 빈 탭을 닫는다.
-  if (handLink && objectInsert?.name === "hand" && !objectInsert.showEnded) {
-    cancelHandLink();
-  }
+  // 진행 중이면 정리. 아직 안 연 손 링크는 열지 않는다.
+  cancelHandLink();
   endEyeJelly();
   if (objectInsert) {
     if (objectInsert.obj) {
@@ -17779,36 +17811,23 @@ function initDragPointerControls() {
       return;
     }
     updateObjectDragPointer(e.clientX, e.clientY);
-    const name = objectDrag.name;
     const willInsert =
-      name === "hand" &&
-      handLinkEnabled() &&
-      INSERT?.enabled !== false &&
-      isDragOverGlassEyes(objectDrag, objectDrag.clientX, objectDrag.clientY);
-    let opened = null;
-    handLinkInGesture = true;
-    try {
-      // 팝업 허용은 이 pointerup 안에서만. 빈 탭을 먼저 연다.
-      if (willInsert && e.type === "pointerup") {
-        opened = window.open("", "_blank");
-      }
-      endObjectDrag();
-      settleHandLinkAfterRelease(name, opened, willInsert);
-    } finally {
-      handLinkInGesture = false;
-    }
-  };
-  const onLost = () => {
-    if (handLinkInGesture) return;
-    if (!objectDrag?.active) return;
-    const name = objectDrag.name;
-    const willInsert =
-      name === "hand" &&
+      objectDrag.name === "hand" &&
       handLinkEnabled() &&
       INSERT?.enabled !== false &&
       isDragOverGlassEyes(objectDrag, objectDrag.clientX, objectDrag.clientY);
     endObjectDrag();
-    settleHandLinkAfterRelease(name, null, willInsert);
+    if (willInsert) armHandLinkIfInserted();
+  };
+  const onLost = () => {
+    if (!objectDrag?.active) return;
+    const willInsert =
+      objectDrag.name === "hand" &&
+      handLinkEnabled() &&
+      INSERT?.enabled !== false &&
+      isDragOverGlassEyes(objectDrag, objectDrag.clientX, objectDrag.clientY);
+    endObjectDrag();
+    if (willInsert) armHandLinkIfInserted();
   };
 
   window.addEventListener("pointerdown", onDown, {

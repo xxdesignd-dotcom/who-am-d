@@ -2670,14 +2670,16 @@ export const NATORI_MUSIC = {
 };
 
 /**
- * 손(hand)만 — 유리에 넣어 INSERT 연출이 끝난 직후 새 탭.
+ * 손(hand)만 — 유리에 빨려 들어가 사라지는 순간 새 탭.
  * 다른 오브젝트에는 적용하지 않음.
- * openAfter: "insertEnd" = 눈 출렁·띠용이 끝나고 respawn 대기 들어가기 직전.
+ * openAt: "swallowed" = 손이 숨는 시각(jelly는 낙하+소멸).
+ * openMaxDelaySec: pointerup으로부터 이 시간 안에는 연다.
  */
 export const HAND_LINK = {
   enabled: true,
   url: "https://designd.me",
-  openAfter: "insertEnd",
+  openAt: "swallowed",
+  openMaxDelaySec: 0.9,
   /** 팝업이 막혔을 때 "designd.me 열기"가 남아 있는 시간(초) */
   fallbackSec: 3.2,
 };

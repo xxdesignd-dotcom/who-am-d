@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handCursor3";
+import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handOpen1";
 
 const DEG = Math.PI / 180;
 
