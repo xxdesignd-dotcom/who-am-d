@@ -44,8 +44,10 @@ const _qMesh = new THREE.Quaternion();
 const _qVis = new THREE.Quaternion();
 
 /**
- * 메시에서 검지 방향과 손등 법선을 구한다.
- * 검지 = 끝 캡 중심 − 그 아래 축. 손등 = 말린 손가락 반대편의 손톱 법선.
+ * 메시에서 검지 방향과 손바닥 법선을 구한다.
+ * 검지 = 끝 캡 중심 − 그 아래 축.
+ * 손바닥 = 메시 -Z. +Z 를 아래로 두면 안쪽과 빈틈이 카메라를 본다.
+ * 반환 tip 은 그 법선 쪽 손가락 배 끝.
  */
 function measureHandAxes(root) {
   let mesh = null;
@@ -97,10 +99,39 @@ function measureHandAxes(root) {
   if (finger.lengthSq() < 1e-8) return null;
   finger.normalize();
 
-  // 직교 뷰에서 너클이 보이는 면은 메시 +Z. 검지에 수직이 되도록 기울인다.
-  const dorsal = new THREE.Vector3(0, 0, 1);
-  dorsal.addScaledVector(finger, -dorsal.dot(finger)).normalize();
-  if (dorsal.lengthSq() < 1e-8) return null;
+  // 안쪽이 보이는 면은 메시 -Z. 검지에 수직인 손바닥 법선.
+  const palm = new THREE.Vector3(0, 0, -1);
+  palm.addScaledVector(finger, -palm.dot(finger)).normalize();
+  if (palm.lengthSq() < 1e-8) return null;
+
+  const band = maxY - span * 0.08;
+  let maxAlong = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const y = pos.getY(i);
+    if (y < band) continue;
+    const along =
+      palm.x * (pos.getX(i) - tip.x) +
+      palm.y * (y - tip.y) +
+      palm.z * (pos.getZ(i) - tip.z);
+    if (along > maxAlong) maxAlong = along;
+  }
+  const surf = maxAlong - span * 0.012;
+  const pad = new THREE.Vector3();
+  let pn = 0;
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    if (y < band) continue;
+    const along = palm.x * (x - tip.x) + palm.y * (y - tip.y) + palm.z * (z - tip.z);
+    if (along < surf) continue;
+    pad.x += x;
+    pad.y += y;
+    pad.z += z;
+    pn++;
+  }
+  if (pn) pad.multiplyScalar(1 / pn);
+  else pad.copy(tip);
 
   mesh.updateWorldMatrix(true, false);
   root.updateWorldMatrix(true, false);
@@ -108,10 +139,24 @@ function measureHandAxes(root) {
   root.getWorldQuaternion(_qVis).invert();
   _qMesh.premultiply(_qVis);
   finger.applyQuaternion(_qMesh);
-  dorsal.applyQuaternion(_qMesh);
-  mesh.localToWorld(tip);
-  root.worldToLocal(tip);
-  return { tip, finger, dorsal };
+  palm.applyQuaternion(_qMesh);
+  mesh.localToWorld(pad);
+  root.worldToLocal(pad);
+  return { tip: pad, finger, palm };
+}
+
+/** 손바닥은 아래·약간 화면 안쪽, 검지는 fingerDir 으로 수평에서 tiltDeg 만큼 숙임. */
+const PALM_INTO_DEG = 28;
+
+function aimFromCfg(c, fingerOut, palmOut) {
+  const dir = String(c.fingerDir || "left").toLowerCase();
+  const tilt = (Number.isFinite(Number(c.tiltDeg)) ? Number(c.tiltDeg) : 12) * DEG;
+  const side = dir === "right" ? 1 : -1;
+  fingerOut.set(side * Math.cos(tilt), -Math.sin(tilt), 0);
+  if (fingerOut.lengthSq() < 1e-8) fingerOut.set(side, 0, 0);
+  fingerOut.normalize();
+  const into = PALM_INTO_DEG * DEG;
+  palmOut.set(0, -Math.cos(into), -Math.sin(into));
 }
 
 /** R * finger = fingerTo, R * dorsal = dorsalTo. 두 축으로 만든 회전. */
@@ -176,8 +221,8 @@ export function createChuchuHandCursor(api) {
   const _axisX = new THREE.Vector3(1, 0, 0);
   const _yAxis = new THREE.Vector3(0, 1, 0);
   const _zAxis = new THREE.Vector3(0, 0, 1);
-  const _fingerTarget = new THREE.Vector3(0, -1, 0);
-  const _dorsalTarget = new THREE.Vector3(0, 0, 1);
+  const _fingerTarget = new THREE.Vector3(-1, 0, 0);
+  const _palmTarget = new THREE.Vector3(0, -1, 0);
   const _world = new THREE.Vector3();
   const _ndc = new THREE.Vector3();
 
@@ -224,7 +269,7 @@ export function createChuchuHandCursor(api) {
     visual.scale.set(1, 1, 1);
     visual.updateMatrixWorld(true);
     const axes = measureHandAxes(visual);
-    if (!axes || !quatAlign(axes.finger, axes.dorsal, _yAxis, _zAxis, alignQuat)) {
+    if (!axes || !quatAlign(axes.finger, axes.palm, _yAxis, _zAxis, alignQuat)) {
       return false;
     }
     tipLocal.copy(axes.tip);
@@ -434,13 +479,8 @@ export function createChuchuHandCursor(api) {
     const tiltMax =
       (Number.isFinite(followTilt) ? followTilt : Number(c.tiltMax) || 0) * DEG;
     const tiltVel = Math.max(1, Number(c.tiltVel) || 1400);
-    const aim = c.fingerAim || [0, -1, 0];
-    const dors = c.dorsalAim || [0, 0, 1];
-    _fingerTarget.set(Number(aim[0]) || 0, Number(aim[1]) || 0, Number(aim[2]) || 0);
-    if (_fingerTarget.lengthSq() < 1e-6) _fingerTarget.set(0, -1, 0);
-    _dorsalTarget.set(Number(dors[0]) || 0, Number(dors[1]) || 0, Number(dors[2]) || 0);
-    if (_dorsalTarget.lengthSq() < 1e-6) _dorsalTarget.set(0, 0, 1);
-    quatAlign(_yAxis, _zAxis, _fingerTarget, _dorsalTarget, pose.quaternion);
+    aimFromCfg(c, _fingerTarget, _palmTarget);
+    quatAlign(_yAxis, _zAxis, _fingerTarget, _palmTarget, pose.quaternion);
     const targetTiltZ = clamp(-vxb / tiltVel, -1, 1) * tiltMax;
     const targetTiltX = clamp(vyb / tiltVel, -1, 1) * tiltMax;
     const tk = expk(dt, Number(c.tiltLag) || 0.07);
@@ -458,8 +498,8 @@ export function createChuchuHandCursor(api) {
     const flick = Math.sin(flickPhase) * flickDeg * DEG;
     _flick.setFromAxisAngle(_axisX, flick);
     finger.quaternion.copy(alignQuat).multiply(_flick);
-    // 피벗이 검지 끝이라 scale 은 끝을 움직이지 않는다
-    finger.scale.set(1, 1 - squish, 1);
+    // 피벗이 손가락 배 끝. 손바닥 축으로만 눌러 끝이 뜨지 않게 한다.
+    finger.scale.set(1, 1, 1 - squish);
 
     const idleTarget = mode === "live" && !pressing && speedBoard < 36 ? 1 : 0;
     idleMix += (idleTarget - idleMix) * expk(dt, 0.22);

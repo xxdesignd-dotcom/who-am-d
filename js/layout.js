@@ -2578,28 +2578,27 @@ export const CHUCHU_BELLY = {
   handCursor: {
     enabled: true,
     /**
-     * 검지가 가리킬 화면 방향. +x 오른쪽, +y 위, +z 카메라.
-     * 회전은 메시 검지 축(+Y)과 손등(+Z)으로 만든 quaternion.
-     * 기본 6시: 손등이 카메라 정면, 검지는 아래. 7시 [-0.5,-0.866,0]도 손등이 보인다.
-     * 화면 안쪽 [0,-0.94,-0.34]은 손바닥 껍질이 뚫려 보여서 쓰지 않는다.
+     * 검지가 뻗는 화면 방향. left = 9시, right = 3시.
+     * 손바닥 법선은 화면 아래·약간 안쪽. 회전은 그 두 축의 quaternion.
      */
-    fingerAim: [0, -1, 0],
-    dorsalAim: [0, 0, 1],
+    fingerDir: "left",
+    /** 수평에서 검지 끝을 아래로 숙이는 각(도) */
+    tiltDeg: 12,
     /** 장면 손(uniformScale) 대비. 츄츄 몸통에 얹히는 크기 */
     scale: 1,
     /** 검지 끝 미세 보정(보드 px). 회전은 끝 기준이라 기본 0. +x 오른쪽, +y 아래 */
     tipOffset: [0, 0],
     /** 포인터 추종 지연(초). 짧을수록 바로 붙음 */
     followLag: 0.02,
-    /** 문지를 때 손목이 이동 방향으로 기우는 최대(도) */
-    followTilt: 10,
+    /** 문지를 때 손목이 이동 방향으로 기우는 최대(도). 과하지 않게 */
+    followTilt: 6,
     /** 이 속도(보드 px/초)에서 followTilt가 최대 */
     tiltVel: 1400,
     tiltLag: 0.07,
-    /** 문지르는 동안 검지 축으로 눌리는 정도(0–1) */
-    pressSquish: 0.08,
+    /** 문지르는 동안 손바닥 쪽으로 눌리는 정도(0–1). 털을 쓸 정도만 */
+    pressSquish: 0.05,
     /** 문지르는 동안 까딱(도) */
-    pressFlick: 4.5,
+    pressFlick: 2,
     /** 가만히 있을 때 둥실(보드 px, 주기 초) */
     idleAmp: 4.5,
     idlePeriod: 2.8,
