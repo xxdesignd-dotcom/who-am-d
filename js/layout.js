@@ -2560,26 +2560,13 @@ export const CHUCHU_BELLY = {
   hfBaseArmB: 25,
   hfWaveStartA: -20,
   hfWaveStartB: -10,
-  /** 털 자국(텍스처만, 메시 찌그러짐 없음). 손가락 연동이 켜지면 굵기×배율로 덮인다 */
+  /** 털 자국(텍스처만, 메시 찌그러짐 없음) */
   furRadius: 95,
-  /** 검지 끝 굵기(보드 px)에 자국 폭을 맞춘다 */
-  furRadiusFromFinger: true,
-  furRadiusMul: 4,
-  /** true면 자국이 거의 안 사라지고 결이 쌓인다. 장면을 나갔다 들어오면 맵은 비운다 */
-  furPersist: false,
   /** 털 효과는 만진 자리 3D 반경(모델 단위) 안에서만 */
   furR3d: 0.14,
-  furShiftPx: 14,
-  /** 문지른 결. fdir에 수직인 1D 노이즈 줄의 촘촘함 */
-  furGrooveStripeDensity: 180,
-  furGrooveStripeAmt: 0.35,
-  /** 털이 자라는 방향. 보드 화면 기준, 머리 쪽에서 꼬리 쪽. +x 오른쪽, +y 아래 */
-  furGrainDir: [1, 0.3],
-  /** 순결은 밝고 매끈, 역결은 어둡고 거칠게. 0.25 */
-  furGrainContrast: 0.25,
-  furSheen: 0.2,
-  /** 회복 속도. 작을수록 자국이 오래 남음. 1.1 은 예전 1.6보다 조금 김 */
-  furRecover: 1.1,
+  furShiftPx: 5,
+  furSheen: 0.12,
+  furRecover: 1.6,
   furMapSize: 256,
   debug: false,
   z: 4200,
@@ -2605,9 +2592,9 @@ export const CHUCHU_BELLY = {
     /** 추가 피치(도). 양수면 손목이 더 화면 안쪽으로. down 의 20° 와 겹치지 않게 기본 0 */
     pitchDeg: 0,
     /** 화면 세로축 거울. 이 구도는 반전 없이 왼쪽 아래에서 들어온다 */
-    mirrorX: false,
+    mirrorX: true,
     /** 장면 손(uniformScale) 대비. 츄츄 몸통에 얹히는 크기 */
-    scale: 0.75,
+    scale: 0.2,
     /** 검지 끝 미세 보정(보드 px). 회전은 끝 기준이라 기본 0. +x 오른쪽, +y 아래 */
     tipOffset: [0, 0],
     /** 포인터 추종 지연(초). 짧을수록 바로 붙음 */
@@ -2618,16 +2605,7 @@ export const CHUCHU_BELLY = {
     tiltVel: 1400,
     tiltLag: 0.07,
     /** 문지르는 동안 손바닥 쪽으로 눌리는 정도(0–1). 털을 쓸 정도만 */
-    pressSquish: 0.1,
-    /** 문지르는 동안 검지 끝이 표면(손바닥 법선) 쪽으로 내려앉는 거리(보드 px) */
-    pressSinkPx: 2.5,
-    /** 검지 끝이 몸 위에 있을 때만. offset 은 보드 px, +x 오른쪽 +y 아래 */
-    contactShadow: {
-      enabled: true,
-      opacity: 0.25,
-      size: 1,
-      offset: [5, 7],
-    },
+    pressSquish: 0.05,
     /** 문지르는 동안 까딱(도) */
     pressFlick: 2,
     /** 가만히 있을 때 둥실(보드 px, 주기 초) */
