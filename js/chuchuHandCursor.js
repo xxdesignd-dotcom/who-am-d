@@ -104,6 +104,22 @@ function measureHandAxes(root) {
   palm.addScaledVector(finger, -palm.dot(finger)).normalize();
   if (palm.lengthSq() < 1e-8) return null;
 
+  // 검지 끝 굵기: 끝에서 조금 아래 껍질의 축 수직 거리. 월드에선 보드 px.
+  let radSum = 0;
+  let radN = 0;
+  const diaLo = span * 0.03;
+  const diaHi = span * 0.11;
+  const _axis = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    _axis.set(pos.getX(i) - tip.x, pos.getY(i) - tip.y, pos.getZ(i) - tip.z);
+    const along = _axis.dot(finger);
+    if (along > -diaLo || along < -diaHi) continue;
+    const radial = _axis.cross(finger).length();
+    radSum += radial;
+    radN++;
+  }
+  const fingerDia = radN > 8 ? (radSum / radN) * 2 : span * 0.08;
+
   const band = maxY - span * 0.08;
   let maxAlong = -Infinity;
   for (let i = 0; i < n; i++) {
@@ -142,7 +158,7 @@ function measureHandAxes(root) {
   palm.applyQuaternion(_qMesh);
   mesh.localToWorld(pad);
   root.worldToLocal(pad);
-  return { tip: pad, finger, palm };
+  return { tip: pad, finger, palm, fingerDia };
 }
 
 /** palmFacing "down": 손바닥을 검지 아래(4시)로, 화면 안쪽은 이 각도만큼만. */
@@ -229,6 +245,9 @@ export function createChuchuHandCursor(api) {
   let idleMix = 0;
   let idlePhase = 0;
   let listening = false;
+  let shadow = null;
+  let fingerDiaAt1 = 12;
+  let sink = 0;
 
   const _flick = new THREE.Quaternion();
   const _roll = new THREE.Quaternion();
@@ -240,6 +259,8 @@ export function createChuchuHandCursor(api) {
   const _palmTarget = new THREE.Vector3(0, -1, 0);
   const _world = new THREE.Vector3();
   const _ndc = new THREE.Vector3();
+  const _palmWorld = new THREE.Vector3();
+  const _qWorld = new THREE.Quaternion();
 
   function setNativeCursor(on) {
     document.documentElement.classList.toggle("chuchu-hand-cursor", !!on);
@@ -257,7 +278,9 @@ export function createChuchuHandCursor(api) {
     squish = 0;
     tiltX = 0;
     tiltZ = 0;
+    sink = 0;
     hideVisual();
+    if (shadow) shadow.visible = false;
     setNativeCursor(false);
   }
 
@@ -296,6 +319,8 @@ export function createChuchuHandCursor(api) {
     } else {
       s *= src.scale.x || 1;
     }
+    const usedScale = Number(c.scale) > 0 ? Number(c.scale) : 1;
+    fingerDiaAt1 = Math.max(4, (axes.fingerDia || 0.08) * (s / usedScale));
     visual.quaternion.set(0, 0, 0, 1);
     visual.scale.set(s, s, s * flat);
     // 검지 끝이 finger 원점. 이후 회전은 이 점을 축으로만 돈다.
@@ -342,8 +367,44 @@ export function createChuchuHandCursor(api) {
     root.visible = false;
     root.renderOrder = 80;
     parent.add(root);
+    shadow = makeContactShadow(parent);
     built = true;
     return true;
+  }
+
+  function makeContactShadow(parent) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const g = canvas.getContext("2d");
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 31);
+    grd.addColorStop(0, "rgba(0,0,0,1)");
+    grd.addColorStop(0.5, "rgba(0,0,0,0.45)");
+    grd.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.NoColorSpace;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.25,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), mat);
+    mesh.name = "handCursorShadow";
+    mesh.renderOrder = 70;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function getFingerBoardPx() {
+    const sc = Number(cfg().scale);
+    return fingerDiaAt1 * (sc > 0 ? sc : 1);
   }
 
   function clientToWorld(clientX, clientY, z, out) {
@@ -443,7 +504,10 @@ export function createChuchuHandCursor(api) {
     const show = sceneOn && pointerInside && hasPointer;
     root.visible = show;
     setNativeCursor(sceneOn);
-    if (!show) return;
+    if (!show) {
+      if (shadow) shadow.visible = false;
+      return;
+    }
 
     const lag = Math.max(0.001, Number(c.followLag) || 0.02);
     if (snapFollow) {
@@ -535,7 +599,42 @@ export function createChuchuHandCursor(api) {
     idlePhase += dt;
     const bob = Math.sin((idlePhase / period) * TAU) * (Number(c.idleAmp) || 0) * idleMix;
 
+    const sinkTarget = pressing
+      ? (Number.isFinite(Number(c.pressSinkPx)) ? Number(c.pressSinkPx) : 2.5) * press
+      : 0;
+    sink += (sinkTarget - sink) * expk(dt, 0.06);
+    _palmWorld.copy(_palmTarget);
+    if (mirror && mirror.scale.x < 0) _palmWorld.x *= -1;
+    if (_palmWorld.lengthSq() > 1e-8) _palmWorld.normalize();
+    else _palmWorld.set(0, -1, 0);
+
     root.position.set(_world.x, _world.y + rise + bob, z);
+    root.position.addScaledVector(_palmWorld, sink);
+    placeShadow(c, z);
+  }
+
+  function placeShadow(c, z) {
+    const sh = c.contactShadow || {};
+    const onBody =
+      root.visible &&
+      sh.enabled !== false &&
+      typeof api.isOnBody === "function" &&
+      api.isOnBody(smoothX, smoothY);
+    if (!shadow || !onBody) {
+      if (shadow) shadow.visible = false;
+      return;
+    }
+    const dia = getFingerBoardPx();
+    const mul = Number(sh.size) > 0 ? Number(sh.size) : 1;
+    const w = Math.max(8, dia * mul * 1.45);
+    const h = w * 0.62;
+    const off = sh.offset || [5, 7];
+    const ox = Number(off[0]) || 0;
+    const oy = Number(off[1]) || 0;
+    shadow.position.set(_world.x + ox, _world.y - oy, z - 80);
+    shadow.scale.set(w, h, 1);
+    shadow.material.opacity = Number.isFinite(Number(sh.opacity)) ? Number(sh.opacity) : 0.25;
+    shadow.visible = true;
   }
 
   function step(dt) {
@@ -590,6 +689,7 @@ export function createChuchuHandCursor(api) {
         tip && hasPointer
           ? { x: +(tip.x - lastX).toFixed(2), y: +(tip.y - lastY).toFixed(2) }
           : null,
+      fingerBoardPx: +getFingerBoardPx().toFixed(1),
     };
   }
 
@@ -601,5 +701,6 @@ export function createChuchuHandCursor(api) {
     forceOff,
     step,
     getState,
+    getFingerBoardPx,
   };
 }

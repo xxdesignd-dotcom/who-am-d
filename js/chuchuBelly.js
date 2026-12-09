@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handDown1";
+import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handTouch1";
 
 const DEG = Math.PI / 180;
 
@@ -832,11 +832,17 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     furPts[furPtHead].set(p.x, p.y, p.z, 1);
     furPtHead = (furPtHead + 1) % 16;
   }
+  function furFadeTau() {
+    const c = cfg();
+    // 작은 값일수록 자국이 오래 남음. 예전 1.6(시정수 1.6초)과 같은 체감이 되도록 맞춘다.
+    const speed = c.furPersist ? 0.05 : Math.max(0.02, c.furRecover ?? 1.1);
+    return (1.6 * 1.6) / speed;
+  }
   function decayFurMap(dt) {
-    const k = Math.exp(-dt / Math.max(0.05, cfg().furRecover ?? 1.2));
+    const recover = furFadeTau();
+    const k = Math.exp(-dt / recover);
     for (const v of furPts) v.w *= k;
     if (!furCtx || !furCanvas) return;
-    const recover = Math.max(0.05, cfg().furRecover ?? 1.2);
     const a = 1 - Math.exp(-dt / recover);
     if (a < 0.001) return;
     furCtx.globalCompositeOperation = "source-over";
@@ -867,7 +873,12 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     const len = Math.hypot(du, dv) || 1;
     du /= len;
     dv /= len;
-    const r = ((c.furRadius ?? 70) / Math.max(1, c.widthPx ?? 950)) * n * 0.5;
+    let radius = c.furRadius ?? 70;
+    if (c.furRadiusFromFinger !== false) {
+      const finger = api.getFingerBoardPx?.() || 0;
+      if (finger > 1) radius = finger * (Number(c.furRadiusMul) > 0 ? Number(c.furRadiusMul) : 1.2);
+    }
+    const r = (radius / Math.max(1, c.widthPx ?? 950)) * n * 0.5;
     const grd = furCtx.createRadialGradient(x, y, 0, x, y, r);
     grd.addColorStop(0, `rgba(${((du * 0.5 + 0.5) * 255) | 0},${((dv * 0.5 + 0.5) * 255) | 0},230,0.85)`);
     grd.addColorStop(1, "rgba(128,128,0,0)");
@@ -2067,6 +2078,7 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
       appearResolve();
       appearResolve = null;
     }
+    clearFurMap();
     api.onBellyExit?.();
   }
 
