@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>토끼 보더 — 모델 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: linear-gradient(180deg, #8fc0ea, #eef5fc); font-family: -apple-system, sans-serif; }
+  #grid { position: fixed; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .cell { position: relative; }
+  .cell span { position: absolute; left: 10px; top: 8px; font-size: 12px; color: #234; }
+  canvas { position: fixed; inset: 0; }
+  #ui { position: fixed; left: 12px; bottom: 12px; z-index: 3; display: flex; gap: 6px; font-size: 12px; }
+  #ui button { border: 1px solid rgba(0,0,0,.2); background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  #ui button.on { background: #111; color: #fff; }
+</style>
+</head>
+<body>
+<div id="grid"><div class="cell"><span>정면</span></div><div class="cell"><span>측면</span></div><div class="cell"><span>후면</span></div><div class="cell"><span>3/4</span></div></div>
+<div id="ui">
+  <button data-p="rest" class="on">기본 자세</button>
+  <button data-p="ride">보드 자세</button>
+  <button data-p="carve">카빙</button>
+  <span style="width:10px"></span>
+  <span id="anims" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+</div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setScissorTest(true);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c6dd, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-2, 4, 3); scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(3, 1, -2); scene.add(fill);
+
+const cams = [0, 90, 180, 45].map(() => new THREE.PerspectiveCamera(30, 1, 0.1, 50));
+const views = [[0, 1], [1, 0], [0, -1], [0.7, 0.7]];   // 정면(+z), 측면(+x), 후면(-z), 3/4
+
+const bones = {};
+let model;
+let mixer = null, clips = [], action = null;
+new GLTFLoader().load("./bunny-boarder.glb?v=2", (g) => {
+  model = g.scene;
+  mixer = new THREE.AnimationMixer(model);
+  clips = g.animations;
+  const box = document.getElementById("anims");
+  clips.forEach((c) => {
+    const b = document.createElement("button");
+    b.textContent = c.name.replace(/_/g, " ");
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#ui button").forEach((o) => o.classList.toggle("on", o === b));
+      pose("rest"); board.visible = false;
+      if (action) action.stop();
+      action = mixer.clipAction(c); action.reset().play();
+    });
+    box.appendChild(b);
+  });
+  window.__playAnim = (name, onBoard) => { const c = clips.find((x) => x.name === name); pose("rest"); board.visible = !!onBoard; window.__onBoard = !!onBoard; if (action) action.stop(); action = mixer.clipAction(c); action.reset().play(); return c.duration; };
+  window.__seek = (t) => { if (action) { action.paused = true; action.time = t; mixer.update(0); } };
+  model.traverse((o) => { if (o.isBone) bones[o.name.replace(/^mixamorig:?/, "")] = o; });
+  for (const b of Object.values(bones)) b.userData.rest = b.quaternion.clone();
+  scene.add(model);
+  window.__bones = Object.keys(bones);
+});
+
+const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, "XYZ"));
+window.__P = { spread: -0.42, knee: 0.95, hip: 0.5, ankle: 0.42, lean: 0.12, look: 0.75, arm: 0.6 };
+let curPose = "rest";
+
+/* 보드: 코드로 생성(라일락 유광), 두 발 위치에 맞춰 자동 배치 */
+const board = (() => {
+  const len = 1.0, w = 0.3, th = 0.035, r = w / 2;
+  const sh = new THREE.Shape();
+  sh.moveTo(-len / 2 + r, -r); sh.lineTo(len / 2 - r, -r);
+  sh.absarc(len / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2, false);
+  sh.lineTo(-len / 2 + r, r);
+  sh.absarc(-len / 2 + r, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 5, curveSegments: 24 });
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i); const k = Math.max(0, Math.abs(x) - len * 0.36); p.setY(i, p.getY(i) + k * k * 1.6); }
+  geo.computeVertexNormals();
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xc9b0ee, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.15 });
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.visible = false;
+  scene.add(mesh);
+  return mesh;
+})();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+
+function pose(name) {
+  curPose = name;
+  for (const b of Object.values(bones)) b.quaternion.copy(b.userData.rest);
+  if (model) model.position.y = 0;
+  board.visible = name !== "rest";
+  if (name === "rest") return;
+  const P = window.__P;
+  const R = (n, x, y, z) => bones[n] && bones[n].quaternion.multiply(E(x, y, z));
+  const c = name === "carve" ? 1 : 0;
+  // 하체: 보드 양 끝으로 벌리고 무릎 굽힘(옆으로 선 스탠스)
+  R("LeftUpLeg", -P.hip, 0, -P.spread); R("LeftLeg", P.knee, 0, 0); R("LeftFoot", -P.ankle, 0, P.spread * 0.9);
+  R("RightUpLeg", -P.hip, 0, P.spread); R("RightLeg", P.knee, 0, 0); R("RightFoot", -P.ankle, 0, -P.spread * 0.9);
+  // 상체: 살짝 숙이고, 카빙 땐 진행 방향(+x) 쪽으로 기울기
+  R("Spine", P.lean, 0, -0.18 * c); R("Spine1", 0.05, 0, -0.1 * c);
+  // 고개: 진행 방향(+x)을 봄
+  R("Neck", 0, P.look * 0.4, 0); R("Head", 0, P.look * 0.6, 0);
+  // 팔: 균형
+  R("LeftArm", 0, 0, -P.arm + 0.45 * c); R("LeftForeArm", 0, -0.4, 0);
+  R("RightArm", 0, 0, P.arm + 0.45 * c); R("RightForeArm", 0, 0.4, 0);
+  // 발 위치로 몸 높이·보드 자리 맞추기
+  model.updateMatrixWorld(true);
+  bones.LeftFoot.getWorldPosition(_a); bones.RightFoot.getWorldPosition(_b);
+  const footY = Math.min(_a.y, _b.y);
+  model.position.y = -(footY - 0.1);
+  model.updateMatrixWorld(true);
+  bones.LeftFoot.getWorldPosition(_a); bones.RightFoot.getWorldPosition(_b);
+  board.position.set((_a.x + _b.x) / 2, 0.0, (_a.z + _b.z) / 2);
+  const span = Math.abs(_a.x - _b.x);
+  board.scale.set(Math.max(1.2, (span + 0.55) / 1.0), 1, 1);
+  board.rotation.z = name === "carve" ? 0 : 0;
+  window.__feet = { L: _a.toArray().map((v) => +v.toFixed(2)), R: _b.toArray().map((v) => +v.toFixed(2)), span: +span.toFixed(2) };
+}
+window.__pose = pose;
+document.querySelectorAll("#ui button[data-p]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#ui button").forEach((o) => o.classList.toggle("on", o === b));
+  if (action) { action.stop(); action = null; }
+  pose(b.dataset.p);
+}));
+
+const clk = new THREE.Clock();
+function render() {
+  const dt = clk.getDelta(); if (mixer && action && !action.paused) mixer.update(dt);
+  if (window.__onBoard && model && bones.LeftFoot) {
+    model.updateMatrixWorld(true);
+    bones.LeftFoot.getWorldPosition(_a); bones.RightFoot.getWorldPosition(_b);
+    board.position.set((_a.x + _b.x) / 2, Math.min(_a.y, _b.y) - 0.1, (_a.z + _b.z) / 2);
+    const span = Math.hypot(_a.x - _b.x, _a.z - _b.z);
+    board.scale.set(Math.max(1.2, span + 0.55), 1, 1);
+    board.rotation.y = -Math.atan2(_a.z - _b.z, _a.x - _b.x);
+  }
+  const w = innerWidth / 4, h = innerHeight;
+  cams.forEach((cam, i) => {
+    const [dx, dz] = views[i];
+    cam.aspect = w / h; cam.updateProjectionMatrix();
+    cam.position.set(dx * 7, 1.2, dz * 7); cam.lookAt(0, 0.85, 0);
+    renderer.setViewport(i * w, 0, w, h); renderer.setScissor(i * w, 0, w, h);
+    renderer.render(scene, cam);
+  });
+  requestAnimationFrame(render);
+}
+render();
+addEventListener("resize", () => renderer.setSize(innerWidth, innerHeight));
+</script>
+</body>
+</html>

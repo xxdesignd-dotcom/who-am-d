@@ -636,7 +636,7 @@ export function createChuchuHandCursor(api) {
       root.visible &&
       sh.enabled !== false &&
       typeof api.isOnBody === "function" &&
-      api.isOnBody(smoothX, smoothY);
+      api.isOnBody();
     if (!shadow || !onBody) {
       if (shadow) shadow.visible = false;
       return;

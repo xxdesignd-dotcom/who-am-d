@@ -7,7 +7,7 @@ import * as THREE from "three";
 import {
   paintHtmlLabels,
   stampTextureSize,
-} from "./htmlLabelPaint.js?v=handShadow1";
+} from "./htmlLabelPaint.js?v=castStone1";
 
 /**
  * @param {object} api

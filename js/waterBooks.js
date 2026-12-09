@@ -837,6 +837,18 @@ export function createWaterBooks(api) {
     }
   }
 
+  function getStoneMap() {
+    const proto = protoByUrl.get("assets/models/stone-book.glb");
+    if (!proto) return null;
+    let map = null;
+    proto.traverse((n) => {
+      if (map || !n.isMesh || !n.material) return;
+      const m = Array.isArray(n.material) ? n.material[0] : n.material;
+      if (m?.map) map = m.map;
+    });
+    return map;
+  }
+
   return {
     onWaterStart,
     onEnterHold,
@@ -851,6 +863,7 @@ export function createWaterBooks(api) {
     getDepthLayers,
     getBoardBounds,
     getState,
+    getStoneMap,
     reset,
     destroy,
     ensureLoaded,

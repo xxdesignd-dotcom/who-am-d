@@ -4,13 +4,13 @@
  */
 
 import * as THREE from "three";
-import { WATER } from "./layout.js?v=handShadow1";
-import { createWaterBooks } from "./waterBooks.js?v=handShadow1";
-import { createWaterFish } from "./waterFish.js?v=handShadow1";
+import { WATER } from "./layout.js?v=castStone1";
+import { createWaterBooks } from "./waterBooks.js?v=castStone1";
+import { createWaterFish } from "./waterFish.js?v=castStone1";
 import {
   paintHtmlLabels as paintHtmlLabelsShared,
   stampTextureSize,
-} from "./htmlLabelPaint.js?v=handShadow1";
+} from "./htmlLabelPaint.js?v=castStone1";
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -1611,7 +1611,7 @@ export function createWaterFx(api) {
     tPhase = 0;
     settle01 = 0;
     settledCacheValid = false;
-    fish.deactivate();
+    fish.onWaterDrain?.();
     // 배수 시작: DOM HTML 먼저 복귀(스탬프 OFF) — 위치 튐 없이
     syncStampLabels();
     syncMotionUniforms();
@@ -1845,6 +1845,7 @@ export function createWaterFx(api) {
 
     books.step(dt, { phase, fill01 });
     fish.step(dt, { phase, fill01 });
+    if (phase === "hold" && fish.wantsStoneDrain?.()) startWaterDrain();
     syncUniformsFromConfig();
     syncMotionUniforms();
     syncPrevPageAnims();

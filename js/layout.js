@@ -2268,6 +2268,21 @@ export const WATER = {
     subtitleChaseSpeed: 0.4,
   },
   /**
+   * 금붕어가 책을 전부 터뜨린 뒤, 물 장면 1회.
+   * 짤은 물속 레이어라 기존 수면 굴절(sampleUv)을 그대로 탄다.
+   */
+  stoneEnding: {
+    enabled: true,
+    image: "assets/fx/stonehead.jpg",
+    delay: 0.3,
+    sizeMul: 2.5,
+    fadeIn: 0.6,
+    wobbleAmp: 0.006,
+    wobbleHz: 1.2,
+    petrifyDur: 1.0,
+    drainDelay: 0.4,
+  },
+  /**
    * 금붕어-책 충돌 팝.
    */
   bookPop: {
