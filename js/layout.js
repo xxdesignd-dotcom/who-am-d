@@ -2568,6 +2568,8 @@ export const CHUCHU_BELLY = {
   furSheen: 0.12,
   furRecover: 1.6,
   furMapSize: 256,
+  /** base 포즈에서 배 외에 털만 받는 본. 이마·턱 밑·목 */
+  furExtraBones: ["Bone_061", "Bone_054", "Bone_036"],
   debug: false,
   z: 4200,
   /**
@@ -2615,6 +2617,10 @@ export const CHUCHU_BELLY = {
     z: 4900,
     /** 등장 시 아래에서 붙는 거리(보드 px). 탄성은 츄츄 appear와 같음 */
     risePx: 128,
+    /** 검지 끝이 몸 위에 있을 때만. +x 오른쪽, +y 아래(보드 px) */
+    contactShadow: { enabled: true, opacity: 0.25, size: 1, offset: [5, 7] },
+    /** 손 전체. 사본 4개가 softPx 원 위에 나뉘어 선다 */
+    dropShadow: { enabled: false, offset: [4, 6], opacity: 0.22, softPx: 2 },
   },
 };
 

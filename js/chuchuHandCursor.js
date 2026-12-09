@@ -229,6 +229,10 @@ export function createChuchuHandCursor(api) {
   let idleMix = 0;
   let idlePhase = 0;
   let listening = false;
+  let shadow = null;
+  let dropRoot = null;
+  let dropMat = null;
+  let dropNodes = [];
 
   const _flick = new THREE.Quaternion();
   const _roll = new THREE.Quaternion();
@@ -258,6 +262,8 @@ export function createChuchuHandCursor(api) {
     tiltX = 0;
     tiltZ = 0;
     hideVisual();
+    if (shadow) shadow.visible = false;
+    if (dropRoot) dropRoot.visible = false;
     setNativeCursor(false);
   }
 
@@ -342,8 +348,88 @@ export function createChuchuHandCursor(api) {
     root.visible = false;
     root.renderOrder = 80;
     parent.add(root);
+    shadow = makeContactShadow(parent);
+    makeDropShadows(parent);
     built = true;
     return true;
+  }
+
+  function makeContactShadow(parent) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const g = canvas.getContext("2d");
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 31);
+    grd.addColorStop(0, "rgba(0,0,0,1)");
+    grd.addColorStop(0.5, "rgba(0,0,0,0.45)");
+    grd.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.NoColorSpace;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.25,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), mat);
+    mesh.name = "handCursorShadow";
+    mesh.renderOrder = 70;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function makeDropShadows(parent) {
+    dropMat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: 0.055,
+      depthWrite: false,
+    });
+    dropRoot = new THREE.Group();
+    dropRoot.name = "handCursorDrop";
+    dropRoot.visible = false;
+    dropRoot.renderOrder = 79;
+    dropNodes = [];
+    for (let i = 0; i < 4; i++) {
+      const anchor = new THREE.Group();
+      const dPop = new THREE.Group();
+      const dTilt = new THREE.Group();
+      const dMirror = new THREE.Group();
+      const dPose = new THREE.Group();
+      const dFinger = new THREE.Group();
+      const dVisual = visual.clone(true);
+      dVisual.traverse((o) => {
+        if (!o.isMesh) return;
+        o.material = dropMat;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.raycast = () => {};
+        o.renderOrder = 79;
+        o.frustumCulled = true;
+      });
+      dFinger.add(dVisual);
+      dPose.add(dFinger);
+      dMirror.add(dPose);
+      dTilt.add(dMirror);
+      dPop.add(dTilt);
+      anchor.add(dPop);
+      dropRoot.add(anchor);
+      dropNodes.push({
+        anchor,
+        pop: dPop,
+        tilt: dTilt,
+        mirror: dMirror,
+        pose: dPose,
+        finger: dFinger,
+      });
+    }
+    parent.add(dropRoot);
   }
 
   function clientToWorld(clientX, clientY, z, out) {
@@ -443,7 +529,11 @@ export function createChuchuHandCursor(api) {
     const show = sceneOn && pointerInside && hasPointer;
     root.visible = show;
     setNativeCursor(sceneOn);
-    if (!show) return;
+    if (!show) {
+      if (shadow) shadow.visible = false;
+      if (dropRoot) dropRoot.visible = false;
+      return;
+    }
 
     const lag = Math.max(0.001, Number(c.followLag) || 0.02);
     if (snapFollow) {
@@ -536,6 +626,59 @@ export function createChuchuHandCursor(api) {
     const bob = Math.sin((idlePhase / period) * TAU) * (Number(c.idleAmp) || 0) * idleMix;
 
     root.position.set(_world.x, _world.y + rise + bob, z);
+    placeShadow(c, z);
+    placeDropShadow(c);
+  }
+
+  function placeShadow(c, z) {
+    const sh = c.contactShadow || {};
+    const onBody =
+      root.visible &&
+      sh.enabled !== false &&
+      typeof api.isOnBody === "function" &&
+      api.isOnBody(smoothX, smoothY);
+    if (!shadow || !onBody) {
+      if (shadow) shadow.visible = false;
+      return;
+    }
+    const mul = Number(sh.size) > 0 ? Number(sh.size) : 1;
+    const w = Math.max(8, 14 * mul);
+    const h = w * 0.62;
+    const off = sh.offset || [5, 7];
+    const ox = Number(off[0]) || 0;
+    const oy = Number(off[1]) || 0;
+    shadow.position.set(_world.x + ox, _world.y - oy, z - 80);
+    shadow.scale.set(w, h, 1);
+    shadow.material.opacity = Number.isFinite(Number(sh.opacity)) ? Number(sh.opacity) : 0.25;
+    shadow.visible = true;
+  }
+
+  function placeDropShadow(c) {
+    const d = c.dropShadow || {};
+    const on = !!root?.visible && d.enabled !== false && dropRoot && dropMat;
+    if (!on) {
+      if (dropRoot) dropRoot.visible = false;
+      return;
+    }
+    const off = d.offset || [4, 6];
+    const ox = Number(off[0]) || 0;
+    const oy = Number(off[1]) || 0;
+    const soft = Number.isFinite(Number(d.softPx)) ? Number(d.softPx) : 2;
+    const opacity = Number.isFinite(Number(d.opacity)) ? Number(d.opacity) : 0.22;
+    dropMat.opacity = opacity / 4;
+    dropRoot.visible = true;
+    dropRoot.position.set(root.position.x + ox, root.position.y - oy, root.position.z - 6);
+    for (let i = 0; i < dropNodes.length; i++) {
+      const n = dropNodes[i];
+      const a = (i / 4) * TAU;
+      n.anchor.position.set(Math.cos(a) * soft, Math.sin(a) * soft, 0);
+      n.pop.scale.copy(pop.scale);
+      n.tilt.rotation.copy(tilt.rotation);
+      n.mirror.scale.x = mirror.scale.x;
+      n.pose.quaternion.copy(pose.quaternion);
+      n.finger.quaternion.copy(finger.quaternion);
+      n.finger.scale.copy(finger.scale);
+    }
   }
 
   function step(dt) {

@@ -35,18 +35,18 @@ import {
   INSERT_BADGE,
   SCROLL,
   loadReport,
-} from "./layout.js?v=handDown1";
+} from "./layout.js?v=handShadow1";
 import {
   ALIGN_PRESERVED_OBJECTS,
   ALIGN_PRESERVED_EYES,
   PNG_GUIDE_SLOTS,
 } from "./alignPreserved.js?v=alignTune7e";
-import { createWaterFx } from "./waterFx.js?v=handDown1";
-import { createNatoriHearts } from "./natoriHearts.js?v=handDown1";
-import { createChuchuBelly } from "./chuchuBelly.js?v=handDown1";
-import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=handDown1";
-import { createBellyLabels } from "./bellyLabels.js?v=handDown1";
-import { createInsertBadge } from "./insertBadge.js?v=handDown1";
+import { createWaterFx } from "./waterFx.js?v=handShadow1";
+import { createNatoriHearts } from "./natoriHearts.js?v=handShadow1";
+import { createChuchuBelly } from "./chuchuBelly.js?v=handShadow1";
+import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=handShadow1";
+import { createBellyLabels } from "./bellyLabels.js?v=handShadow1";
+import { createInsertBadge } from "./insertBadge.js?v=handShadow1";
 import {
   sampleDragWaitCycle,
   getDragWaitCycleDuration,
@@ -54,7 +54,7 @@ import {
   createDragWaitCyclePlan,
   stepSpring,
   springSettled,
-} from "./dragWaitHop.js?v=handDown1";
+} from "./dragWaitHop.js?v=handShadow1";
 
 const DEG = Math.PI / 180;
 const PNG_ALPHA_TEST = 0.08;
@@ -10345,6 +10345,7 @@ function ensureChuchuHandCursor() {
     },
     getAppearDur: () => CHUCHU_BELLY?.appearDur ?? 0.4,
     getExitDur: () => CHUCHU_BELLY?.exitDur ?? 0.35,
+    isOnBody: (x, y) => !!chuchuBelly?.hitBodyAt?.(x, y),
   });
   return chuchuHandCursor;
 }

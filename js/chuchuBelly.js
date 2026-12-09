@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handDown1";
+import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=handShadow1";
 
 const DEG = Math.PI / 180;
 
@@ -739,7 +739,12 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     vec4 fp = uFurPts[i];
     near = max(near, fp.w * (1.0 - smoothstep(uFurR * 0.5, uFurR, distance(vBindPos, fp.xyz))));
   }
-  float famt = clamp(furS.b, 0.0, 1.0) * near;
+  float lid = clamp(uLidAmt, 0.0, 1.0);
+  float kEye = max(
+    eyeK(vBindPos, uEyeL, uEyeLX, lid),
+    eyeK(vBindPos, uEyeR, uEyeRX, lid)
+  );
+  float famt = clamp(furS.b, 0.0, 1.0) * near * (1.0 - clamp(kEye, 0.0, 1.0));
   vec4 baseCol = texture2D( map, vMapUv );
   vec2 furUv = vMapUv + fdir * (uFurShift * famt);
   vec4 shCol = texture2D( map, furUv );
@@ -755,11 +760,6 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
   #endif
   vec4 closedCol = texture2D( uClosedMap, vMapUv );
   float mask = texture2D( uClosedMask, vMapUv ).r;
-  float lid = clamp(uLidAmt, 0.0, 1.0);
-  float kEye = max(
-    eyeK(vBindPos, uEyeL, uEyeLX, lid),
-    eyeK(vBindPos, uEyeR, uEyeRX, lid)
-  );
   // 주변 털은 거의 다 감았을 때만 바뀜 → 반쯤 감김에서 뜬 눈+감은 눈 이중상(잔상) 방지
   float k = max(kEye, smoothstep(0.8, 1.0, lid) * mask);
   vec4 sampledDiffuseColor = mix(openCol, closedCol, clamp(k, 0.0, 1.0));
@@ -1869,6 +1869,17 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     if (!hit || !isHeadHit(hit)) return null;
     return hit;
   }
+  function isFurExtraBone(nm) {
+    if (activePose !== "base" || !nm) return false;
+    const list = cfg().furExtraBones || ["Bone_061", "Bone_054", "Bone_036"];
+    return list.includes(nm);
+  }
+  function stampFur(hit, e) {
+    // 이마·목은 배처럼 클릭 없이 문지르기만 해도 털 자국
+    if (!hit?.uv) return;
+    pushFurPt(hit.point);
+    strokeFur(hit.uv, e.clientX, e.clientY);
+  }
   function debugHitAt(clientX, clientY) {
     const hit = hitMesh(clientX, clientY);
     if (!hit) return { mesh: false };
@@ -1991,6 +2002,10 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
         headHoverAge = 0;
         if (pointerDown || headRubAcc > (cfg().headRubPx ?? 600)) headPetAge = 0;
         lastBellyBoard = null;
+        if (isFurExtraBone(domBoneOfFace(head.face))) stampFur(head, e);
+      } else if (activePose === "base") {
+        const body = hitMesh(e.clientX, e.clientY);
+        if (body && isFurExtraBone(domBoneOfFace(body.face))) stampFur(body, e);
       }
     }
   }
@@ -2376,6 +2391,7 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
       };
     },
     hitBellyAt: (x, y) => !!hitBelly(x, y),
+    hitBodyAt: (x, y) => !!hitMesh(x, y),
     debugHitAt,
     destroy,
   };
