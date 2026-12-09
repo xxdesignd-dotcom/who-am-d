@@ -2573,8 +2573,10 @@ export const CHUCHU_BELLY = {
   /** 문지른 결. fdir에 수직인 1D 노이즈 줄의 촘촘함 */
   furGrooveStripeDensity: 180,
   furGrooveStripeAmt: 0.35,
-  /** famt 경계만 어둡게. 갈라진 골 */
-  furGrooveShadowAmt: 0.25,
+  /** 털이 자라는 방향. 보드 화면 기준, 머리 쪽에서 꼬리 쪽. +x 오른쪽, +y 아래 */
+  furGrainDir: [1, 0.3],
+  /** 순결은 밝고 매끈, 역결은 어둡고 거칠게. 0.25 */
+  furGrainContrast: 0.25,
   furSheen: 0.2,
   /** 회복 속도. 작을수록 자국이 오래 남음. 1.1 은 예전 1.6보다 조금 김 */
   furRecover: 1.1,

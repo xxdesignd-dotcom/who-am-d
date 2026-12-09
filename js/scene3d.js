@@ -35,18 +35,18 @@ import {
   INSERT_BADGE,
   SCROLL,
   loadReport,
-} from "./layout.js?v=furGroove1";
+} from "./layout.js?v=furGroove2";
 import {
   ALIGN_PRESERVED_OBJECTS,
   ALIGN_PRESERVED_EYES,
   PNG_GUIDE_SLOTS,
 } from "./alignPreserved.js?v=alignTune7e";
-import { createWaterFx } from "./waterFx.js?v=furGroove1";
-import { createNatoriHearts } from "./natoriHearts.js?v=furGroove1";
-import { createChuchuBelly } from "./chuchuBelly.js?v=furGroove1";
-import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=furGroove1";
-import { createBellyLabels } from "./bellyLabels.js?v=furGroove1";
-import { createInsertBadge } from "./insertBadge.js?v=furGroove1";
+import { createWaterFx } from "./waterFx.js?v=furGroove2";
+import { createNatoriHearts } from "./natoriHearts.js?v=furGroove2";
+import { createChuchuBelly } from "./chuchuBelly.js?v=furGroove2";
+import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=furGroove2";
+import { createBellyLabels } from "./bellyLabels.js?v=furGroove2";
+import { createInsertBadge } from "./insertBadge.js?v=furGroove2";
 import {
   sampleDragWaitCycle,
   getDragWaitCycleDuration,
@@ -54,7 +54,7 @@ import {
   createDragWaitCyclePlan,
   stepSpring,
   springSettled,
-} from "./dragWaitHop.js?v=furGroove1";
+} from "./dragWaitHop.js?v=furGroove2";
 
 const DEG = Math.PI / 180;
 const PNG_ALPHA_TEST = 0.08;

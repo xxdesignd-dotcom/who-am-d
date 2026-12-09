@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=furGroove1";
+import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=furGroove2";
 
 const DEG = Math.PI / 180;
 
@@ -548,7 +548,8 @@ export function createChuchuBelly(api) {
       shader.uniforms.uFurSheen = { value: 0.08 };
       shader.uniforms.uFurStripeDensity = { value: cfg().furGrooveStripeDensity ?? 180 };
       shader.uniforms.uFurStripeAmt = { value: cfg().furGrooveStripeAmt ?? 0.35 };
-      shader.uniforms.uFurShadowAmt = { value: cfg().furGrooveShadowAmt ?? 0.25 };
+      shader.uniforms.uFurGrain = { value: new THREE.Vector2(1, -0.3) };
+      shader.uniforms.uFurGrainContrast = { value: cfg().furGrainContrast ?? 0.25 };
       m.userData.shader = shader;
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -593,7 +594,8 @@ uniform float uFurShift;
 uniform float uFurSheen;
 uniform float uFurStripeDensity;
 uniform float uFurStripeAmt;
-uniform float uFurShadowAmt;
+uniform vec2 uFurGrain;
+uniform float uFurGrainContrast;
 float furHash(float p) {
   return fract(sin(p * 127.1) * 43758.5453);
 }
@@ -611,19 +613,21 @@ float furHash(float p) {
   vec2 perp = vec2(-fdir.y, fdir.x);
   float across = dot(vMapUv, perp) * uFurStripeDensity;
   float band = step(0.5, furHash(floor(across)));
-  sampledDiffuseColor.rgb *= 1.0 + (band * 2.0 - 1.0) * famt * uFurStripeAmt;
-  float edge = length(vec2(dFdx(famt), dFdy(famt)));
-  sampledDiffuseColor.rgb *= 1.0 - uFurShadowAmt * smoothstep(0.004, 0.03, edge);
+  float align = dot(fdir, uFurGrain);
+  float stripeK = clamp(1.0 - align * uFurGrainContrast, 0.0, 2.0);
+  float sheenK = clamp(1.0 + align * uFurGrainContrast, 0.0, 2.0);
+  sampledDiffuseColor.rgb *= 1.0 + (band * 2.0 - 1.0) * famt * uFurStripeAmt * stripeK;
+  sampledDiffuseColor.rgb *= 1.0 + align * uFurGrainContrast * famt;
   #ifdef DECODE_VIDEO_TEXTURE
   sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
   #endif
   diffuseColor *= sampledDiffuseColor;
-  diffuseColor.rgb += vec3( uFurSheen * famt );
+  diffuseColor.rgb += vec3( uFurSheen * famt * sheenK );
 #endif
 `
         );
     };
-    m.customProgramCacheKey = () => "chuchuBellyLiteV3";
+    m.customProgramCacheKey = () => "chuchuBellyLiteV4";
     return m;
   }
 
@@ -675,7 +679,8 @@ float furHash(float p) {
       shader.uniforms.uFurR = { value: c0.furR3d ?? 0.12 };
       shader.uniforms.uFurStripeDensity = { value: c0.furGrooveStripeDensity ?? 180 };
       shader.uniforms.uFurStripeAmt = { value: c0.furGrooveStripeAmt ?? 0.35 };
-      shader.uniforms.uFurShadowAmt = { value: c0.furGrooveShadowAmt ?? 0.25 };
+      shader.uniforms.uFurGrain = { value: new THREE.Vector2(1, -0.3) };
+      shader.uniforms.uFurGrainContrast = { value: c0.furGrainContrast ?? 0.25 };
       uniforms = shader.uniforms;
       m.userData.shader = shader;
 
@@ -735,7 +740,8 @@ uniform vec4 uFurPts[16];
 uniform float uFurR;
 uniform float uFurStripeDensity;
 uniform float uFurStripeAmt;
-uniform float uFurShadowAmt;
+uniform vec2 uFurGrain;
+uniform float uFurGrainContrast;
 varying vec3 vBindPos;
 float furHash(float p) {
   return fract(sin(p * 127.1) * 43758.5453);
@@ -775,13 +781,15 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     eyeK(vBindPos, uEyeL, uEyeLX, lid),
     eyeK(vBindPos, uEyeR, uEyeRX, lid)
   );
-  float g = famt * (1.0 - clamp(kEye, 0.0, 1.0));
+  float amt = famt * (1.0 - clamp(kEye, 0.0, 1.0));
   vec2 perp = vec2(-fdir.y, fdir.x);
   float across = dot(vMapUv, perp) * uFurStripeDensity;
   float band = step(0.5, furHash(floor(across)));
-  openCol.rgb *= 1.0 + (band * 2.0 - 1.0) * g * uFurStripeAmt;
-  float edge = length(vec2(dFdx(famt), dFdy(famt)));
-  openCol.rgb *= 1.0 - uFurShadowAmt * smoothstep(0.004, 0.03, edge) * (1.0 - clamp(kEye, 0.0, 1.0));
+  float align = dot(fdir, uFurGrain);
+  float stripeK = clamp(1.0 - align * uFurGrainContrast, 0.0, 2.0);
+  float sheenK = clamp(1.0 + align * uFurGrainContrast, 0.0, 2.0);
+  openCol.rgb *= 1.0 + (band * 2.0 - 1.0) * amt * uFurStripeAmt * stripeK;
+  openCol.rgb *= 1.0 + align * uFurGrainContrast * amt;
   #ifdef DECODE_VIDEO_TEXTURE
   openCol = sRGBTransferEOTF( openCol );
   #endif
@@ -791,12 +799,12 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
   float k = max(kEye, smoothstep(0.8, 1.0, lid) * mask);
   vec4 sampledDiffuseColor = mix(openCol, closedCol, clamp(k, 0.0, 1.0));
   diffuseColor *= sampledDiffuseColor;
-  diffuseColor.rgb += vec3( uFurSheen * famt * (0.4 + 0.6 * band) );
+  diffuseColor.rgb += vec3( uFurSheen * amt * sheenK * (0.4 + 0.6 * band) );
 #endif
 `
         );
     };
-    m.customProgramCacheKey = () => "chuchuBellyEyeV3";
+    m.customProgramCacheKey = () => "chuchuBellyEyeV4";
     return m;
   }
 
@@ -818,7 +826,8 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
       if (u.uFurSheen) u.uFurSheen.value = c.furSheen ?? 0.08;
       if (u.uFurStripeDensity) u.uFurStripeDensity.value = c.furGrooveStripeDensity ?? 180;
       if (u.uFurStripeAmt) u.uFurStripeAmt.value = c.furGrooveStripeAmt ?? 0.35;
-      if (u.uFurShadowAmt) u.uFurShadowAmt.value = c.furGrooveShadowAmt ?? 0.25;
+      if (u.uFurGrain) writeFurGrain(u.uFurGrain.value);
+      if (u.uFurGrainContrast) u.uFurGrainContrast.value = c.furGrainContrast ?? 0.25;
       if (u.uLidAmt) u.uLidAmt.value = activePose === "base" ? lidAmt : 0;
       if (u.uClosedMap && closedMapTex) u.uClosedMap.value = closedMapTex;
       if (u.uClosedMask && closedMaskTex) u.uClosedMask.value = closedMaskTex;
@@ -882,6 +891,14 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     furCtx.globalAlpha = 1;
     furTex.needsUpdate = true;
   }
+  function writeFurGrain(out) {
+    const g = cfg().furGrainDir;
+    const x = Array.isArray(g) ? Number(g[0]) : 1;
+    const y = Array.isArray(g) ? Number(g[1]) : 0.3;
+    const len = Math.hypot(x, y) || 1;
+    // 보드 y는 아래. 털맵 fdir.y는 화면 위가 +.
+    out.set(x / len, -y / len);
+  }
   function toBoardPx(clientX, clientY) {
     const canvas = api.getCanvas?.();
     const dw = api.designW || 1440;
@@ -922,16 +939,30 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
       const finger = api.getFingerBoardPx?.() || 0;
       if (finger > 1) radius = finger * (Number(c.furRadiusMul) > 0 ? Number(c.furRadiusMul) : 1.2);
     }
-    const r = (radius / Math.max(1, c.widthPx ?? 950)) * n * 0.5;
-    const grd = furCtx.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, `rgba(${((du * 0.5 + 0.5) * 255) | 0},${((dv * 0.5 + 0.5) * 255) | 0},230,0.85)`);
-    grd.addColorStop(1, "rgba(128,128,0,0)");
+    const diameter = (radius / Math.max(1, c.widthPx ?? 950)) * n;
+    const dr = ((du * 0.5 + 0.5) * 255) | 0;
+    const dg = ((dv * 0.5 + 0.5) * 255) | 0;
+    const solid = `rgb(${dr},${dg},230)`;
+    const x0 = lastFurUv.x * n;
+    const y0 = lastFurUv.y * n;
+    furCtx.save();
     furCtx.globalCompositeOperation = "source-over";
     furCtx.globalAlpha = 1;
-    furCtx.fillStyle = grd;
+    furCtx.lineCap = "round";
+    furCtx.lineJoin = "round";
+    furCtx.strokeStyle = solid;
+    furCtx.lineWidth = Math.max(1, diameter);
+    furCtx.shadowColor = solid;
+    furCtx.shadowBlur = Math.max(1.5, diameter * 0.16);
+    furCtx.shadowOffsetX = 0;
+    furCtx.shadowOffsetY = 0;
     furCtx.beginPath();
-    furCtx.arc(x, y, r, 0, Math.PI * 2);
-    furCtx.fill();
+    furCtx.moveTo(x0, y0);
+    furCtx.lineTo(x, y);
+    furCtx.stroke();
+    furCtx.shadowBlur = 0;
+    furCtx.stroke();
+    furCtx.restore();
     furTex.needsUpdate = true;
     lastFurUv = { x: uv.x, y: uv.y };
     lastFurBoard = { x: boardX, y: boardY };
@@ -2260,8 +2291,9 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
         uniforms.uFurStripeDensity.value = c.furGrooveStripeDensity ?? 180;
       if (uniforms.uFurStripeAmt)
         uniforms.uFurStripeAmt.value = c.furGrooveStripeAmt ?? 0.35;
-      if (uniforms.uFurShadowAmt)
-        uniforms.uFurShadowAmt.value = c.furGrooveShadowAmt ?? 0.25;
+      if (uniforms.uFurGrain) writeFurGrain(uniforms.uFurGrain.value);
+      if (uniforms.uFurGrainContrast)
+        uniforms.uFurGrainContrast.value = c.furGrainContrast ?? 0.25;
       if (uniforms.uLidAmt) {
         uniforms.uLidAmt.value = activePose === "base" ? lidAmt : 0;
       }
