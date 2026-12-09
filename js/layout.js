@@ -2569,7 +2569,12 @@ export const CHUCHU_BELLY = {
   furPersist: false,
   /** 털 효과는 만진 자리 3D 반경(모델 단위) 안에서만 */
   furR3d: 0.14,
-  furShiftPx: 8,
+  furShiftPx: 14,
+  /** 문지른 결. fdir에 수직인 1D 노이즈 줄의 촘촘함 */
+  furGrooveStripeDensity: 180,
+  furGrooveStripeAmt: 0.35,
+  /** famt 경계만 어둡게. 갈라진 골 */
+  furGrooveShadowAmt: 0.25,
   furSheen: 0.2,
   /** 회복 속도. 작을수록 자국이 오래 남음. 1.1 은 예전 1.6보다 조금 김 */
   furRecover: 1.1,
