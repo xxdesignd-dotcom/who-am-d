@@ -5,8 +5,8 @@
  */
 
 import * as THREE from "three";
-import { HTML_LAYOUT, FLOAT, INSERT_BADGE, DRAG_WAIT } from "./layout.js?v=scrollSnap1";
-import { sampleDragWaitCycle, getDragWaitCycleDuration } from "./dragWaitHop.js?v=scrollSnap1";
+import { HTML_LAYOUT, FLOAT, INSERT_BADGE, DRAG_WAIT } from "./layout.js?v=castStone1";
+import { sampleDragWaitCycle, getDragWaitCycleDuration } from "./dragWaitHop.js?v=castStone1";
 
 /**
  * @param {object} api

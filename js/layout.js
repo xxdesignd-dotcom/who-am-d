@@ -2268,6 +2268,21 @@ export const WATER = {
     subtitleChaseSpeed: 0.4,
   },
   /**
+   * 금붕어가 책을 전부 터뜨린 뒤, 물 장면 1회.
+   * 짤은 물속 레이어라 기존 수면 굴절(sampleUv)을 그대로 탄다.
+   */
+  stoneEnding: {
+    enabled: true,
+    image: "assets/fx/stonehead.jpg",
+    delay: 0.3,
+    sizeMul: 2.5,
+    fadeIn: 0.6,
+    wobbleAmp: 0.006,
+    wobbleHz: 1.2,
+    petrifyDur: 1.0,
+    drainDelay: 0.4,
+  },
+  /**
    * 금붕어-책 충돌 팝.
    */
   bookPop: {
@@ -2452,6 +2467,8 @@ export const CHUCHU_BELLY = {
   screenMarginPx: 18,
   appearDur: 0.4,
   exitDur: 0.35,
+  /** 배 장면이 켜져 있을 때 기존 퇴장(beginExit)을 부르는 키 */
+  exitKeys: ["Escape"],
   sceneFadeDur: 0.4,
   sceneSinkPx: 28,
   /** DRAG & INSERT·▼ — HTML 숨기고 3D 스탬프(츄츄 뒤) */
@@ -2566,8 +2583,60 @@ export const CHUCHU_BELLY = {
   furSheen: 0.12,
   furRecover: 1.6,
   furMapSize: 256,
+  /** base 포즈에서 배 외에 털만 받는 본. 이마·턱 밑·목 */
+  furExtraBones: ["Bone_061", "Bone_054", "Bone_036"],
   debug: false,
   z: 4200,
+  /**
+   * 츄츄 배 장면에서만 — 기본 커서 대신 손(hand) 3D를 커서로.
+   * 판정은 포인터 좌표 그대로. 여기 값은 보이는 손만.
+   * 터치·reduced motion이면 꺼짐.
+   */
+  handCursor: {
+    enabled: true,
+    /**
+     * 검지 방향. 0 = 화면 오른쪽(3시), 반시계로 위. 60 = 1시.
+     * 손 몸통은 그 반대(7시)로 이어진다. 회전은 검지 축·손바닥 법선의 quaternion.
+     */
+    fingerClockDeg: 60,
+    /**
+     * "down" = 손바닥 법선이 검지 아래(4시)이고 화면 안쪽으로 20°.
+     * 손등 윗면은 그 반대(10시)에서 카메라 쪽으로 약간 보인다.
+     */
+    palmFacing: "down",
+    /** 검지 축 추가 롤(도). down 방향은 법선으로 이미 정해지므로 기본 0. 피벗은 검지 끝 */
+    rollDeg: 0,
+    /** 추가 피치(도). 양수면 손목이 더 화면 안쪽으로. down 의 20° 와 겹치지 않게 기본 0 */
+    pitchDeg: 0,
+    /** 화면 세로축 거울. 이 구도는 반전 없이 왼쪽 아래에서 들어온다 */
+    mirrorX: true,
+    /** 장면 손(uniformScale) 대비. 츄츄 몸통에 얹히는 크기 */
+    scale: 0.2,
+    /** 검지 끝 미세 보정(보드 px). 회전은 끝 기준이라 기본 0. +x 오른쪽, +y 아래 */
+    tipOffset: [0, 0],
+    /** 포인터 추종 지연(초). 짧을수록 바로 붙음 */
+    followLag: 0.02,
+    /** 문지를 때 손목이 이동 방향으로 기우는 최대(도). 과하지 않게 */
+    followTilt: 6,
+    /** 이 속도(보드 px/초)에서 followTilt가 최대 */
+    tiltVel: 1400,
+    tiltLag: 0.07,
+    /** 문지르는 동안 손바닥 쪽으로 눌리는 정도(0–1). 털을 쓸 정도만 */
+    pressSquish: 0.05,
+    /** 문지르는 동안 까딱(도) */
+    pressFlick: 2,
+    /** 가만히 있을 때 둥실(보드 px, 주기 초) */
+    idleAmp: 4.5,
+    idlePeriod: 2.8,
+    /** 츄츄(4200)·라벨(3800)보다 앞. 카메라 z=5000 */
+    z: 4900,
+    /** 등장 시 아래에서 붙는 거리(보드 px). 탄성은 츄츄 appear와 같음 */
+    risePx: 128,
+    /** 검지 끝이 몸 위에 있을 때만. +x 오른쪽, +y 아래(보드 px) */
+    contactShadow: { enabled: true, opacity: 0.25, size: 1, offset: [5, 7] },
+    /** 손 전체. 사본 4개가 softPx 원 위에 나뉘어 선다 */
+    dropShadow: { enabled: false, offset: [4, 6], opacity: 0.22, softPx: 2 },
+  },
 };
 
 /**
@@ -2631,6 +2700,21 @@ export const NATORI_MUSIC = {
     /** 일시정지 후 원자세 복귀(초) */
     stopDur: 0.4,
   },
+};
+
+/**
+ * 손(hand)만 — 유리에 빨려 들어가 사라지는 순간 새 탭.
+ * 다른 오브젝트에는 적용하지 않음.
+ * openAt: "swallowed" = 손이 숨는 시각(jelly는 낙하+소멸).
+ * openMaxDelaySec: pointerup으로부터 이 시간 안에는 연다.
+ */
+export const HAND_LINK = {
+  enabled: true,
+  url: "https://designd.me",
+  openAt: "swallowed",
+  openMaxDelaySec: 0.9,
+  /** 팝업이 막혔을 때 "designd.me 열기"가 남아 있는 시간(초) */
+  fallbackSec: 3.2,
 };
 
 /**

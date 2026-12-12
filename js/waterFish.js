@@ -118,6 +118,22 @@ export function createWaterFish(api) {
   let mutterFontReady = false;
   let mutterFontPromise = null;
 
+  /** idle | delay | fadeIn | petrify | drainWait | sinking */
+  let stonePhase = "idle";
+  let stoneUsed = false;
+  let stoneT = 0;
+  let stoneDrainRequest = false;
+  let stoneAmpMul = 1;
+  let mutterLocked = false;
+  let memeMesh = null;
+  let memeMat = null;
+  let memeBoardX = 0;
+  let memeBoardY = 0;
+  let sinkFromY = 0;
+  let memeFromY = 0;
+  let sinkSurf0 = null;
+  const stonePetrify = { value: 0 };
+
   function cfg() {
     return api.getCfg?.()?.fish || {};
   }
@@ -384,6 +400,7 @@ export function createWaterFish(api) {
     lastCursorY = targetY;
     pointerIn = false;
     poppedIds = new Set();
+    clearStoneEnding();
     resetPoseState();
     hideMutterImmediate();
     wrap.visible = true;
@@ -560,6 +577,10 @@ export function createWaterFish(api) {
   }
 
   function stepMutter(dt, { phase } = {}) {
+    if (mutterLocked) {
+      hideMutterImmediate();
+      return;
+    }
     if (!active || phase === "drain" || phase === "bookSink" || phase === "idle") {
       hideMutterImmediate();
       return;
@@ -656,12 +677,14 @@ export function createWaterFish(api) {
     active = false;
     bindPointer(false);
     if (wrap) wrap.visible = false;
+    if (memeMesh) memeMesh.visible = false;
     velX = 0;
     velY = 0;
     hideMutterImmediate();
   }
 
   function reset() {
+    clearStoneEnding();
     deactivate();
     poppedIds = new Set();
     if (wrap?.parent) wrap.parent.remove(wrap);
@@ -715,6 +738,7 @@ export function createWaterFish(api) {
       amp = amp0 * (0.4 + speed01 * 0.75);
       hz = hz0 * (0.55 + speed01 * 1.15);
     }
+    amp *= stoneAmpMul;
     swimPhase += dt * hz * Math.PI * 2;
     const axis = tailAxisUsed;
     const n = Math.max(1, spine.length);
@@ -766,11 +790,269 @@ export function createWaterFish(api) {
     flipT = 0;
   }
 
+  function stoneCfg() {
+    return api.getCfg?.()?.stoneEnding || {};
+  }
+
+  function clearStoneEnding() {
+    stonePhase = "idle";
+    stoneUsed = false;
+    stoneT = 0;
+    stoneDrainRequest = false;
+    stoneAmpMul = 1;
+    mutterLocked = false;
+    sinkSurf0 = null;
+    stonePetrify.value = 0;
+    if (memeMesh) memeMesh.visible = false;
+    if (memeMat) memeMat.opacity = 0;
+  }
+
+  function placeMeme() {
+    if (!memeMesh || !api.boardToWorld) return;
+    const z = (cfg().z ?? 1520) - 24;
+    const w = api.boardToWorld(memeBoardX, memeBoardY, z);
+    if (!w) return;
+    memeMesh.position.set(w.x, w.y, w.z);
+    memeMesh.rotation.set(0, 0, 0);
+  }
+
+  function ensureMeme() {
+    if (memeMesh) {
+      const parent = wrap?.parent;
+      if (parent && memeMesh.parent !== parent) parent.add(memeMesh);
+      return;
+    }
+    const se = stoneCfg();
+    const tex = new THREE.TextureLoader().load(se.image || "assets/fx/stonehead.jpg");
+    tex.colorSpace = THREE.SRGBColorSpace;
+    memeMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: true,
+      toneMapped: false,
+    });
+    const height = (cfg().scale ?? 150) * (se.sizeMul ?? 2.5);
+    const width = height * (320 / 461);
+    memeMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), memeMat);
+    memeMesh.name = "stonehead";
+    memeMesh.visible = false;
+    memeMesh.frustumCulled = false;
+    const parent = wrap?.parent;
+    if (parent) parent.add(memeMesh);
+  }
+
+  function bindStoneMaterials() {
+    const map = api.getBooks?.()?.getStoneMap?.();
+    if (!map || !wrap) return;
+    wrap.traverse((n) => {
+      if (!n.isMesh || !n.geometry || n.userData.stoneBound) return;
+      const pos = n.geometry.attributes?.position;
+      if (!pos) return;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i);
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+      const span = Math.max(1e-3, maxZ - minZ);
+      const headZ = maxZ;
+      const tailZ = minZ;
+      const stoneScale = 1.6 / span;
+      const mats = Array.isArray(n.material) ? n.material : [n.material];
+      let bound = false;
+      for (const m of mats) {
+        if (!m || m.userData.stoneBound) continue;
+        m.userData.stoneBound = true;
+        bound = true;
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.uStoneMap = { value: map };
+          shader.uniforms.uPetrify = stonePetrify;
+          shader.uniforms.uHeadZ = { value: headZ };
+          shader.uniforms.uTailZ = { value: tailZ };
+          shader.uniforms.uStoneScale = { value: stoneScale };
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+varying vec3 vStonePos;
+varying vec3 vStoneN;
+varying vec3 vStoneBind;
+`
+            )
+            .replace(
+              "#include <skinning_vertex>",
+              `#include <skinning_vertex>
+vStonePos = transformed;
+vStoneN = objectNormal;
+vStoneBind = position;
+`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+uniform sampler2D uStoneMap;
+uniform float uPetrify;
+uniform float uHeadZ;
+uniform float uTailZ;
+uniform float uStoneScale;
+varying vec3 vStonePos;
+varying vec3 vStoneN;
+varying vec3 vStoneBind;
+float gStoneCover;
+`
+            )
+            .replace(
+              "#include <color_fragment>",
+              `#include <color_fragment>
+{
+  vec3 sn = vStoneN;
+  float sl = length(sn);
+  sn = sl > 1e-4 ? sn / sl : vec3(0.0, 0.0, 1.0);
+  vec3 bn = abs(sn);
+  bn /= max(1e-4, bn.x + bn.y + bn.z);
+  vec3 sp = vStonePos * uStoneScale;
+  vec3 stoneCol = texture2D(uStoneMap, sp.yz).rgb * bn.x
+    + texture2D(uStoneMap, sp.xz).rgb * bn.y
+    + texture2D(uStoneMap, sp.xy).rgb * bn.z;
+  float along = clamp((vStoneBind.z - uTailZ) / max(1e-4, uHeadZ - uTailZ), 0.0, 1.0);
+  float front = mix(1.22, -0.22, clamp(uPetrify, 0.0, 1.0));
+  gStoneCover = smoothstep(front - 0.16, front + 0.16, along);
+  diffuseColor.rgb = mix(diffuseColor.rgb, stoneCol, gStoneCover);
+}
+`
+            )
+            .replace(
+              "#include <emissive_fragment>",
+              `#include <emissive_fragment>
+totalEmissiveRadiance *= 1.0 - gStoneCover;
+`
+            );
+        };
+        m.customProgramCacheKey = () => "waterFishStone1";
+        m.needsUpdate = true;
+      }
+      if (bound) n.userData.stoneBound = true;
+    });
+  }
+
+  function beginPetrify() {
+    stonePhase = "petrify";
+    stoneT = 0;
+    velX = 0;
+    velY = 0;
+    speed01 = 0;
+    stoneAmpMul = 0;
+    mutterLocked = true;
+    hideMutterImmediate();
+    bindStoneMaterials();
+  }
+
+  function advanceStone(dt, phase) {
+    const se = stoneCfg();
+    if (se.enabled === false) return;
+    if (stonePhase === "idle") {
+      if (phase !== "hold" || stoneUsed) return;
+      const st = api.getBooks?.()?.getState?.();
+      if (!st || !(st.count > 0) || st.popped < st.count) return;
+      stoneUsed = true;
+      stonePhase = "delay";
+      stoneT = 0;
+      ensureMeme();
+      return;
+    }
+    stoneT += dt;
+    if (stonePhase === "delay") {
+      if (stoneT >= (se.delay ?? 0.3)) {
+        ensureMeme();
+        memeBoardX = boardX;
+        memeBoardY = boardY;
+        if (memeMat) memeMat.opacity = 0;
+        if (memeMesh) memeMesh.visible = true;
+        placeMeme();
+        stonePhase = "fadeIn";
+        stoneT = 0;
+      }
+      return;
+    }
+    if (stonePhase === "fadeIn") {
+      const dur = Math.max(0.05, se.fadeIn ?? 0.6);
+      const u = clamp(stoneT / dur, 0, 1);
+      if (memeMat) memeMat.opacity = u;
+      if (u >= 1) beginPetrify();
+      return;
+    }
+    if (stonePhase === "petrify") {
+      const dur = Math.max(0.05, se.petrifyDur ?? 1.0);
+      const u = clamp(stoneT / dur, 0, 1);
+      stonePetrify.value = u;
+      stoneAmpMul = 0;
+      if (u >= 1) {
+        stonePetrify.value = 1;
+        stonePhase = "drainWait";
+        stoneT = 0;
+      }
+      return;
+    }
+    if (stonePhase === "drainWait") {
+      stoneAmpMul = 0;
+      stonePetrify.value = 1;
+      if (stoneT >= (se.drainDelay ?? 0.4)) stoneDrainRequest = true;
+    }
+  }
+
+  function stepStoneSink(dt, fill01) {
+    const surf = api.getSurfaceBoardY?.(boardX);
+    if (sinkSurf0 == null) sinkSurf0 = surf ?? boardY;
+    const drop = (surf ?? sinkSurf0) - sinkSurf0;
+    boardY = sinkFromY + drop;
+    memeBoardY = memeFromY + drop;
+    velX = 0;
+    velY = 0;
+    stoneAmpMul = 0;
+    applySwim(dt, false);
+    place();
+    placeMeme();
+    const t = clamp((fill01 - 0) / 0.28, 0, 1);
+    const fade = t * t * (3 - 2 * t);
+    setFadeOpacity(fade);
+    if (memeMat) memeMat.opacity = fade;
+    if (memeMesh) memeMesh.visible = fade > 0.02;
+  }
+
+  function onWaterDrain() {
+    if (!stoneDrainRequest) {
+      deactivate();
+      return;
+    }
+    stoneDrainRequest = false;
+    stonePhase = "sinking";
+    stoneAmpMul = 0;
+    sinkFromY = boardY;
+    memeFromY = memeBoardY;
+    sinkSurf0 = api.getSurfaceBoardY?.(boardX) ?? null;
+    velX = 0;
+    velY = 0;
+    mutterLocked = true;
+    hideMutterImmediate();
+  }
+
   function step(dt, { phase, fill01 = 1 } = {}) {
     if (!active || !wrap) return;
-    // drain·bookSink·idle에서 사라짐. rise·hold에서 활성.
+    if (stonePhase === "sinking") {
+      if (phase === "drain") stepStoneSink(dt, fill01);
+      return;
+    }
     if (phase === "drain" || phase === "bookSink" || phase === "idle") {
       deactivate();
+      return;
+    }
+    advanceStone(dt, phase);
+    if (stonePhase === "petrify" || stonePhase === "drainWait") {
+      applySwim(dt, false);
+      place();
       return;
     }
     const f = cfg();
@@ -1072,5 +1354,7 @@ export function createWaterFish(api) {
     destroy,
     ensureLoaded,
     preload,
+    onWaterDrain,
+    wantsStoneDrain: () => stoneDrainRequest,
   };
 }

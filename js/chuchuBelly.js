@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=scrollSnap1";
+import { CHUCHU_BELLY, POSE_TRIGGERS } from "./layout.js?v=castStone1";
 
 const DEG = Math.PI / 180;
 
@@ -281,6 +281,15 @@ export function createChuchuBelly(api) {
   let pointerDown = false;
   let downOutside = false;
   let lastBellyBoard = null;
+  /** pointermove는 좌표만 남기고, 레이캐스트는 step에서 프레임당 1회 */
+  let pendingX = 0;
+  let pendingY = 0;
+  let pendingMove = false;
+  let castX = NaN;
+  let castY = NaN;
+  let lastBodyHit = null;
+  let boundsFrame = -1;
+  let frameNow = 0;
   let lastPetMoveAge = 1e9;
   let uniforms = null;
   let debugGroup = null;
@@ -739,7 +748,12 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     vec4 fp = uFurPts[i];
     near = max(near, fp.w * (1.0 - smoothstep(uFurR * 0.5, uFurR, distance(vBindPos, fp.xyz))));
   }
-  float famt = clamp(furS.b, 0.0, 1.0) * near;
+  float lid = clamp(uLidAmt, 0.0, 1.0);
+  float kEye = max(
+    eyeK(vBindPos, uEyeL, uEyeLX, lid),
+    eyeK(vBindPos, uEyeR, uEyeRX, lid)
+  );
+  float famt = clamp(furS.b, 0.0, 1.0) * near * (1.0 - clamp(kEye, 0.0, 1.0));
   vec4 baseCol = texture2D( map, vMapUv );
   vec2 furUv = vMapUv + fdir * (uFurShift * famt);
   vec4 shCol = texture2D( map, furUv );
@@ -755,11 +769,6 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
   #endif
   vec4 closedCol = texture2D( uClosedMap, vMapUv );
   float mask = texture2D( uClosedMask, vMapUv ).r;
-  float lid = clamp(uLidAmt, 0.0, 1.0);
-  float kEye = max(
-    eyeK(vBindPos, uEyeL, uEyeLX, lid),
-    eyeK(vBindPos, uEyeR, uEyeRX, lid)
-  );
   // 주변 털은 거의 다 감았을 때만 바뀜 → 반쯤 감김에서 뜬 눈+감은 눈 이중상(잔상) 방지
   float k = max(kEye, smoothstep(0.8, 1.0, lid) * mask);
   vec4 sampledDiffuseColor = mix(openCol, closedCol, clamp(k, 0.0, 1.0));
@@ -1724,6 +1733,8 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
   }
   function refreshSkinnedBounds() {
     if (!mesh) return;
+    if (boundsFrame === frameNow) return;
+    boundsFrame = frameNow;
     if (skeleton) skeleton.update();
     mesh.updateMatrixWorld(true);
     if (typeof mesh.computeBoundingSphere === "function") mesh.computeBoundingSphere();
@@ -1869,6 +1880,17 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     if (!hit || !isHeadHit(hit)) return null;
     return hit;
   }
+  function isFurExtraBone(nm) {
+    if (activePose !== "base" || !nm) return false;
+    const list = cfg().furExtraBones || ["Bone_061", "Bone_054", "Bone_036"];
+    return list.includes(nm);
+  }
+  function stampFur(hit, e) {
+    // 이마·목은 배처럼 클릭 없이 문지르기만 해도 털 자국
+    if (!hit?.uv) return;
+    pushFurPt(hit.point);
+    strokeFur(hit.uv, e.clientX, e.clientY);
+  }
   function debugHitAt(clientX, clientY) {
     const hit = hitMesh(clientX, clientY);
     if (!hit) return { mesh: false };
@@ -1906,12 +1928,64 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     }
   }
 
+  function applyPointerMove(x, y, hit) {
+    const head = hit && !isBellyHit(hit) && isHeadHit(hit) ? hit : null;
+    const belly = hit && isBellyHit(hit) ? hit : null;
+    if (belly) {
+      pressLocal.copy(belly.point);
+      pressAmt = Math.max(pressAmt, pointerDown ? 1 : 0.55);
+      if (lastBellyBoard && petCooldown <= 0 && kickT < 0 && !kickStarted && !hfPhase) {
+        const dist = Math.hypot(x - lastBellyBoard.x, y - lastBellyBoard.y);
+        if (dist > 0.5) {
+          const prev = petGauge;
+          petGauge = clamp(petGauge + dist * (cfg().petGainPerPx ?? 0.0024), 0, 1);
+          lastPetMoveAge = 0;
+          if (prev < 0.01 && petGauge >= 0.01) onFirstBellyTouch();
+        }
+      }
+      if (belly.uv && (pointerDown || pressAmt > 0.4)) {
+        pushFurPt(belly.point);
+        strokeFur(belly.uv, x, y);
+      }
+      lastBellyBoard = { x, y };
+    } else if (head) {
+      pressLocal.copy(head.point);
+      pressAmt = Math.max(pressAmt, 0.35);
+      if (lastHeadBoard) {
+        headRubAcc += Math.hypot(x - lastHeadBoard.x, y - lastHeadBoard.y);
+      }
+      lastHeadBoard = { x, y };
+      headHoverAge = 0;
+      if (pointerDown || headRubAcc > (cfg().headRubPx ?? 600)) headPetAge = 0;
+      lastBellyBoard = null;
+      if (isFurExtraBone(domBoneOfFace(head.face))) stampFur(head, { clientX: x, clientY: y });
+    } else if (activePose === "base" && hit && isFurExtraBone(domBoneOfFace(hit.face))) {
+      stampFur(hit, { clientX: x, clientY: y });
+    }
+  }
+  function consumePointerMove() {
+    if (!pendingMove) return;
+    if (pendingX === castX && pendingY === castY) {
+      pendingMove = false;
+      return;
+    }
+    castX = pendingX;
+    castY = pendingY;
+    pendingMove = false;
+    const hit = hitMesh(castX, castY);
+    lastBodyHit = hit;
+    applyPointerMove(castX, castY, hit);
+  }
   function onPointer(e) {
     if (!active || phase === "exit") return;
     const type = e.type;
     if (type === "pointerdown") {
       if (phase !== "live") return;
       const body = hitMesh(e.clientX, e.clientY);
+      lastBodyHit = body;
+      castX = e.clientX;
+      castY = e.clientY;
+      pendingMove = false;
       if (!body) {
         downOutside = true;
         pointerDown = false;
@@ -1957,41 +2031,9 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
         if (!body) beginExit();
       }
     } else if (type === "pointermove") {
-      const hit = hitBelly(e.clientX, e.clientY);
-      const head = !hit ? hitHead(e.clientX, e.clientY) : null;
-      if (hit) {
-        pressLocal.copy(hit.point);
-        pressAmt = Math.max(pressAmt, pointerDown ? 1 : 0.55);
-        if (lastBellyBoard && petCooldown <= 0 && kickT < 0 && !kickStarted && !hfPhase) {
-          const dist = Math.hypot(
-            e.clientX - lastBellyBoard.x,
-            e.clientY - lastBellyBoard.y
-          );
-          if (dist > 0.5) {
-            const prev = petGauge;
-            petGauge = clamp(petGauge + dist * (cfg().petGainPerPx ?? 0.0024), 0, 1);
-            lastPetMoveAge = 0;
-            if (prev < 0.01 && petGauge >= 0.01) onFirstBellyTouch();
-          }
-        }
-        if (hit.uv && (pointerDown || pressAmt > 0.4)) {
-          pushFurPt(hit.point);
-          strokeFur(hit.uv, e.clientX, e.clientY);
-        }
-        // 클릭 없이 문지르기만 해도 반응
-        lastBellyBoard = { x: e.clientX, y: e.clientY };
-      } else if (head) {
-        pressLocal.copy(head.point);
-        pressAmt = Math.max(pressAmt, 0.35);
-        // 머리 위를 스치기만 해선 안 나옴 — 일정 거리 이상 문질러야 귀 젖힘·눈 감음
-        if (lastHeadBoard) {
-          headRubAcc += Math.hypot(e.clientX - lastHeadBoard.x, e.clientY - lastHeadBoard.y);
-        }
-        lastHeadBoard = { x: e.clientX, y: e.clientY };
-        headHoverAge = 0;
-        if (pointerDown || headRubAcc > (cfg().headRubPx ?? 600)) headPetAge = 0;
-        lastBellyBoard = null;
-      }
+      pendingX = e.clientX;
+      pendingY = e.clientY;
+      pendingMove = true;
     }
   }
 
@@ -2051,6 +2093,8 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     if (phase === "exit" || phase === "idle") return;
     phase = "exit";
     phaseT = 0;
+    pendingMove = false;
+    lastBodyHit = null;
     bindPointer(false);
     pointerDown = false;
     downOutside = false;
@@ -2072,6 +2116,8 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
 
   function step(dt) {
     if (!active || !wrap) return;
+    if (phase === "live" || phase === "appear") consumePointerMove();
+    frameNow++;
     phaseT += dt;
     poseClock += dt;
     headPetAge += dt;
@@ -2319,8 +2365,21 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
     return false;
   }
 
+  function onExitKey(e) {
+    if (!active) return;
+    const keys = cfg().exitKeys || ["Escape"];
+    if (!keys.includes(e.key) && !keys.includes(e.code)) return;
+    const tag = (e.target?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || e.target?.isContentEditable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (phase === "appear" || phase === "live") beginExit();
+  }
+  window.addEventListener("keydown", onExitKey, true);
+
   function destroy() {
     bindPointer(false);
+    window.removeEventListener("keydown", onExitKey, true);
     if (wrap?.parent) wrap.parent.remove(wrap);
     active = false;
   }
@@ -2363,6 +2422,7 @@ float eyeK(vec3 p, vec4 eye, vec2 xr, float lid) {
       };
     },
     hitBellyAt: (x, y) => !!hitBelly(x, y),
+    hitBodyAt: () => !!lastBodyHit,
     debugHitAt,
     destroy,
   };

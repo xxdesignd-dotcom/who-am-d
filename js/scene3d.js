@@ -30,21 +30,23 @@ import {
   DRAG_WAIT,
   NATORI_MUSIC,
   CHUCHU_BELLY,
+  HAND_LINK,
   HTML_LAYOUT,
   INSERT_BADGE,
   SCROLL,
   loadReport,
-} from "./layout.js?v=scrollSnap1";
+} from "./layout.js?v=castStone1";
 import {
   ALIGN_PRESERVED_OBJECTS,
   ALIGN_PRESERVED_EYES,
   PNG_GUIDE_SLOTS,
 } from "./alignPreserved.js?v=alignTune7e";
-import { createWaterFx } from "./waterFx.js?v=scrollSnap1";
-import { createNatoriHearts } from "./natoriHearts.js?v=scrollSnap1";
-import { createChuchuBelly } from "./chuchuBelly.js?v=scrollSnap1";
-import { createBellyLabels } from "./bellyLabels.js?v=scrollSnap1";
-import { createInsertBadge } from "./insertBadge.js?v=scrollSnap1";
+import { createWaterFx } from "./waterFx.js?v=castStone1";
+import { createNatoriHearts } from "./natoriHearts.js?v=castStone1";
+import { createChuchuBelly } from "./chuchuBelly.js?v=castStone1";
+import { createChuchuHandCursor } from "./chuchuHandCursor.js?v=castStone1";
+import { createBellyLabels } from "./bellyLabels.js?v=castStone1";
+import { createInsertBadge } from "./insertBadge.js?v=castStone1";
 import {
   sampleDragWaitCycle,
   getDragWaitCycleDuration,
@@ -52,7 +54,7 @@ import {
   createDragWaitCyclePlan,
   stepSpring,
   springSettled,
-} from "./dragWaitHop.js?v=scrollSnap1";
+} from "./dragWaitHop.js?v=castStone1";
 
 const DEG = Math.PI / 180;
 const PNG_ALPHA_TEST = 0.08;
@@ -123,6 +125,11 @@ let natoriHearts = null;
 let natoriStickerMotion = null;
 /** 츄츄 INSERT 배 쓰다듬기 */
 let chuchuBelly = null;
+/** 츄츄 배 장면의 손 커서 (손 오브젝트와 별개) */
+let chuchuHandCursor = null;
+/** 손 INSERT → 새 탭. pointerup 시각 기준 타이머 */
+let handLink = null;
+let handLinkHideTimer = 0;
 /** 츄츄 장면 HTML 라벨 3D 스탬프 */
 let bellyLabels = null;
 let insertBadge = null;
@@ -10303,20 +10310,44 @@ function ensureChuchuBelly() {
     designW: DESIGN.w,
     getEarAlignBoardY,
     onBellyAppear: () => {
+      ensureChuchuHandCursor()?.beginAppear?.();
       showBellyHtmlLabels();
       startBellySceneFadeOut();
     },
     onBellyExitStart: () => {
+      chuchuHandCursor?.beginExit?.();
       hideBellyHtmlLabels();
       startBellySceneFadeIn({ resumeInsert: true });
     },
     onBellyExit: () => {
+      chuchuHandCursor?.forceOff?.();
       hideBellyHtmlLabels();
       // 페이드인이 이미 끝났으면 여기서 스티커 복구, 아니면 step이 처리
       if (!bellySceneFade) resumeChuchuInsertAfterBelly();
     },
   });
   return chuchuBelly;
+}
+
+function ensureChuchuHandCursor() {
+  if (chuchuHandCursor) return chuchuHandCursor;
+  if (CHUCHU_BELLY?.handCursor?.enabled === false) return null;
+  chuchuHandCursor = createChuchuHandCursor({
+    getCfg: () => CHUCHU_BELLY?.handCursor || {},
+    getHand: () => findSceneObject("hand"),
+    getSceneFront: () => sceneFront,
+    getCamera: () => camera,
+    getCanvas: () => canvas,
+    getPressAmt: () => {
+      const s = chuchuBelly?.getState?.();
+      if (!s?.active) return 0;
+      return s.pressAmt || 0;
+    },
+    getAppearDur: () => CHUCHU_BELLY?.appearDur ?? 0.4,
+    getExitDur: () => CHUCHU_BELLY?.exitDur ?? 0.35,
+    isOnBody: () => !!chuchuBelly?.hitBodyAt?.(),
+  });
+  return chuchuHandCursor;
 }
 
 /** 손 위쪽 고정 출발점(물줄기 공통). jitter=false면 버스트 공통 원점 */
@@ -13253,6 +13284,149 @@ function fireInsertComplete(name) {
   } catch (_) {
     /* ignore */
   }
+}
+
+function handLinkEnabled() {
+  return HAND_LINK?.enabled !== false && (HAND_LINK?.openAt || "swallowed") === "swallowed";
+}
+
+/**
+ * 손이 화면에서 사라지는 시각(pointerup 기준, 초).
+ * jelly: 낙하(drop) 후 제자리 소멸. swallow/fade: suck이 끝나는 순간.
+ * rAF가 늦어도 이 값과 openMaxDelaySec 중 빠른 쪽에 연다.
+ */
+function handSwallowedDelaySec() {
+  const style = getInsertStyle();
+  const cfg = INSERT || {};
+  let sec;
+  if (style === "jelly") {
+    const drop = Math.max(0.05, cfg.jellyDropDuration ?? 0.18);
+    const vanish = Math.max(0.05, cfg.jellyVanishDuration ?? 0.35);
+    sec = drop + vanish;
+  } else if (style === "swallow") {
+    sec = Math.max(0.08, cfg.swallowDuration ?? 0.55);
+  } else {
+    sec = Math.max(0.08, cfg.suckDuration ?? 0.5);
+  }
+  const cap = Number(HAND_LINK?.openMaxDelaySec);
+  const max = Number.isFinite(cap) ? Math.max(0, cap) : 0.9;
+  return Math.min(sec, max);
+}
+
+function dismissHandLinkFallback() {
+  if (handLinkHideTimer) {
+    clearTimeout(handLinkHideTimer);
+    handLinkHideTimer = 0;
+  }
+  const a = document.querySelector(".hand-link-fallback");
+  if (a) a.classList.remove("is-on");
+}
+
+function showHandLinkFallback(url) {
+  let a = document.querySelector(".hand-link-fallback");
+  if (!a) {
+    a = document.createElement("a");
+    a.className = "hand-link-fallback";
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "designd.me 열기";
+    document.body.appendChild(a);
+    a.addEventListener("click", () => {
+      a.classList.remove("is-on");
+    });
+  }
+  a.href = url;
+  a.classList.add("is-on");
+  if (handLinkHideTimer) clearTimeout(handLinkHideTimer);
+  const sec = Math.max(1.2, Number(HAND_LINK?.fallbackSec) || 3.2);
+  handLinkHideTimer = window.setTimeout(() => {
+    handLinkHideTimer = 0;
+    a.classList.remove("is-on");
+  }, sec * 1000);
+}
+
+function cancelHandLink() {
+  const job = handLink;
+  handLink = null;
+  if (!job || job.opened) return;
+  if (job.timer) {
+    clearTimeout(job.timer);
+    job.timer = 0;
+  }
+  dismissHandLinkFallback();
+}
+
+function openHandLinkNow() {
+  const job = handLink;
+  if (!job || job.opened) return;
+  job.opened = true;
+  if (job.timer) {
+    clearTimeout(job.timer);
+    job.timer = 0;
+  }
+  handLink = null;
+  const url = HAND_LINK?.url || "https://designd.me";
+  let w = null;
+  try {
+    w = window.open(url, "_blank");
+  } catch (_) {
+    w = null;
+  }
+  if (w) {
+    try {
+      w.opener = null;
+    } catch (_) {
+      /* 열린 뒤에는 연결만 끊는다 */
+    }
+    dismissHandLinkFallback();
+    return;
+  }
+  showHandLinkFallback(url);
+}
+
+/** 유리에 들어간 손만. 사라지는 시각(상한 openMaxDelaySec)에 연다. */
+function armHandLink() {
+  if (handLink && !handLink.opened) {
+    if (handLink.timer) clearTimeout(handLink.timer);
+    handLink = null;
+  }
+  dismissHandLinkFallback();
+  const delayMs = handSwallowedDelaySec() * 1000;
+  const job = { timer: 0, opened: false, t0: performance.now(), delayMs };
+  handLink = job;
+  const fire = () => {
+    if (handLink !== job || job.opened) return;
+    const remain = job.delayMs - (performance.now() - job.t0);
+    if (remain > 20) {
+      job.timer = window.setTimeout(fire, remain);
+      return;
+    }
+    job.timer = 0;
+    const ins = objectInsert;
+    if (!ins || ins.name !== "hand") {
+      handLink = null;
+      return;
+    }
+    openHandLinkNow();
+  };
+  job.timer = window.setTimeout(fire, delayMs);
+}
+
+function armHandLinkIfInserted() {
+  const ins = objectInsert;
+  if (!handLinkEnabled() || !ins || ins.name !== "hand") return;
+  if (ins.phase !== "drop" && ins.phase !== "suck") return;
+  if (ins.t > 0) return;
+  armHandLink();
+}
+
+/**
+ * 눈 출렁이 끝나 respawn 대기로 넘어가는 순간.
+ * 새 탭은 여기서 열지 않는다.
+ */
+function notifyInsertShowEnded(ins) {
+  if (!ins || ins.showEnded) return;
+  ins.showEnded = true;
 }
 
 function onDragBegin(nameOrStar, fn) {
@@ -16837,6 +17011,7 @@ function stepObjectInsert(dt) {
       }
       ins.pupilBounceMul = 1;
       resumeLookAfterInsertBounce();
+      notifyInsertShowEnded(ins);
       if (cfg.respawn === false) {
         if (ins.obj) {
           restoreInsertOpacity(ins.obj);
@@ -16991,6 +17166,7 @@ function stepObjectInsert(dt) {
     if (ins.t >= dur) {
       ins.pupilBounceMul = 1;
       resumeLookAfterInsertBounce();
+      notifyInsertShowEnded(ins);
       if (cfg.respawn === false) {
         // 숨긴 채 종료(리스폰 없음)
         restoreInsertOpacity(ins.obj);
@@ -17080,7 +17256,8 @@ function stepObjectInsert(dt) {
  * progress 0..1 = suck 비율. phaseHint: gulp | bounce | restored
  */
 function seekInsertCapture(name, progress = 0.5, phaseHint = null) {
-  // 진행 중이면 정리
+  // 진행 중이면 정리. 아직 안 연 손 링크는 열지 않는다.
+  cancelHandLink();
   endEyeJelly();
   if (objectInsert) {
     if (objectInsert.obj) {
@@ -17635,10 +17812,23 @@ function initDragPointerControls() {
       return;
     }
     updateObjectDragPointer(e.clientX, e.clientY);
+    const willInsert =
+      objectDrag.name === "hand" &&
+      handLinkEnabled() &&
+      INSERT?.enabled !== false &&
+      isDragOverGlassEyes(objectDrag, objectDrag.clientX, objectDrag.clientY);
     endObjectDrag();
+    if (willInsert) armHandLinkIfInserted();
   };
   const onLost = () => {
-    if (objectDrag?.active) endObjectDrag();
+    if (!objectDrag?.active) return;
+    const willInsert =
+      objectDrag.name === "hand" &&
+      handLinkEnabled() &&
+      INSERT?.enabled !== false &&
+      isDragOverGlassEyes(objectDrag, objectDrag.clientX, objectDrag.clientY);
+    endObjectDrag();
+    if (willInsert) armHandLinkIfInserted();
   };
 
   window.addEventListener("pointerdown", onDown, {
@@ -17839,6 +18029,7 @@ function startLoop() {
   ensureHandPop();
   ensureNatoriHearts();
   ensureChuchuBelly();
+  ensureChuchuHandCursor();
   ensureWaterFx();
   ensureInsertBadge()?.catch?.(() => {});
   // 츄츄 INSERT → 배 쓰다듬기
@@ -17893,6 +18084,7 @@ function startLoop() {
     // float·spin·drag 이후 — 나토리 퐁·들썩 가산
     stepNatoriStickerMotion(dt);
     ensureChuchuBelly()?.step?.(dt);
+    chuchuHandCursor?.step?.(dt);
     stepBellySceneFade(dt);
     insertBadge?.step?.(dt);
     stepDragLabelStamp();
@@ -18810,6 +19002,7 @@ export async function initScene3d(canvasEl, sceneEl) {
     },
     getDragState,
     getInsertState,
+    getHandCursorState: () => chuchuHandCursor?.getState?.() || null,
     seekInsertCapture,
     onInsertComplete,
     onDragBegin,
